@@ -3,6 +3,7 @@ import { AuthProvider, AuthContext } from './context/AuthContext.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
 import { Dashboard } from './pages/Dashboard.jsx';
+import { Toaster } from 'react-hot-toast';
 
 function AppContent() {
   const { user } = useContext(AuthContext);
@@ -26,6 +27,14 @@ function AppContent() {
 export default function App() {
   return (
     <AuthProvider>
+       <Toaster 
+        position="top-right"
+        toastOptions={{
+          duration: 3000,
+          error: {
+            duration: 4000,
+        }}}
+        />
       <AppContent />
     </AuthProvider>
   );

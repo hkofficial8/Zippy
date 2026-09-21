@@ -238,11 +238,13 @@ Surface Hover Background
 
 Active
 
-Primary Light Background
+Primary Light Background (#F4F1FF)
 
-Primary Text
+Text Primary (#1A1A1A)
 
 Medium Weight
+
+Brand purple (#6D4CFF) is for CTAs, logo, and focus rings only.
 
 Focused
 

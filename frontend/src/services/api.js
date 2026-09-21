@@ -10,6 +10,7 @@ export const fetchWithAuth = async (endpoint, options = {}) => {
     }
 
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+        // `signal` from options is forwarded here so callers can abort in-flight GETs.
         ...options, headers,
     })
     if (response.status === 401) {

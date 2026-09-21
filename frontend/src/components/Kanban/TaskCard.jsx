@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { RiCalendarLine, RiFlagLine, RiMoreLine, RiArrowDownSLine } from 'react-icons/ri';
+import { useDraggable } from '@dnd-kit/react';
 
 /* ---------- Reusable custom dropdown ---------- */
 const Dropdown = ({ value, options, onChange, triggerClass }) => {
@@ -54,7 +55,28 @@ const STATUS_OPTIONS = [
 ];
 
 /* ---------- TaskCard ---------- */
-export const TaskCard = ({ task, onStatusChange, onDelete }) => {
+export const TaskCard = ({ task, onStatusChange, onDelete, isOverlay = false }) => {
+    const [menuOpen, setMenuOpen] = useState(false);
+    const menuRef = useRef(null);
+
+    // Overlay is a visual clone following the pointer — it must not register as a second draggable.
+    const { ref, isDragging } = useDraggable({
+        // Overlay clone must not share the source id or it collides in the registry.
+        id: isOverlay ? `overlay-${task._id}` : task._id,
+        type: 'item',
+        data: { status: task.status },
+        disabled: isOverlay,
+    });
+
+    useEffect(() => {
+        if (!menuOpen) return;
+        const handler = (e) => {
+            if (menuRef.current && !menuRef.current.contains(e.target)) setMenuOpen(false);
+        };
+        document.addEventListener('mousedown', handler);
+        return () => document.removeEventListener('mousedown', handler);
+    }, [menuOpen]);
+
     const isOverdue = task.dueDate && new Date(task.dueDate) < new Date();
 
     const priorityColor =
@@ -68,18 +90,54 @@ export const TaskCard = ({ task, onStatusChange, onDelete }) => {
         task.priority === 'low'    ? 'Low Priority' : 'Normal';
 
     return (
-        <div className="bg-white/80 border border-slate-200/60 rounded-md p-3.5 group">
+        <div
+            ref={isOverlay ? undefined : ref}
+            className={`bg-white/80 border border-slate-200/60 rounded-md p-3.5 group ${
+                isOverlay
+                    ? 'w-[270px] shadow-lg cursor-grabbing'
+                    : isDragging
+                        ? 'opacity-50'
+                        : 'cursor-grab'
+            }`}
+        >
             {/* Card Header */}
             <div className="flex items-start justify-between gap-2">
                 <h4 className="font-semibold text-slate-800 text-sm leading-snug">
                     {task.title}
                 </h4>
-                <button
-                    className="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-slate-700 transition-all flex-shrink-0"
-                    title="Task options"
-                >
-                    <RiMoreLine size={15} />
-                </button>
+                {!isOverlay && (
+                    <div className="relative flex-shrink-0" ref={menuRef}>
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                setMenuOpen((open) => !open);
+                            }}
+                            className="text-slate-400 hover:text-slate-700 transition-all"
+                            title="Task options"
+                        >
+                            <RiMoreLine size={15} />
+                        </button>
+                        {menuOpen && (
+                            <div
+                                className="absolute right-0 top-6 z-50 bg-white border border-slate-200 rounded-lg overflow-hidden min-w-[112px]"
+                                style={{ boxShadow: '0 4px 16px rgba(0,0,0,0.10)' }}
+                            >
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setMenuOpen(false);
+                                        onDelete?.(task._id);
+                                    }}
+                                    className="w-full text-left px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50"
+                                >
+                                    Delete
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
 
             {/* Separator + description */}
@@ -120,7 +178,7 @@ export const TaskCard = ({ task, onStatusChange, onDelete }) => {
                 <Dropdown
                     value={task.status}
                     options={STATUS_OPTIONS}
-                    onChange={(val) => onStatusChange(task._id, val)}
+                    onChange={(val) => onStatusChange?.(task._id, val)}
                     triggerClass="text-[11px] font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-md transition-colors"
                 />
             </div>

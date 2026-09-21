@@ -45,3 +45,18 @@ export const updateTask = async (req, res) => {
         res.status(500).json({ message: 'Server error', error: error.message });
     }
 };
+
+export const deleteTask = async (req, res) => {
+    try {
+        const deleted = await Task.findByIdAndDelete(req.params.id);
+
+        if (!deleted) {
+            return res.status(404).json({ message: 'Task not found' });
+        }
+
+        // JSON body (not 204) so fetchWithAuth can always call response.json().
+        res.json({ message: 'Task deleted', id: deleted._id });
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};

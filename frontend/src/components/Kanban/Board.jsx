@@ -1,8 +1,18 @@
 // src/components/kanban/Board.jsx
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { RiFolder3Line, RiArrowDownSLine } from 'react-icons/ri';
+import { DragDropProvider, DragOverlay } from '@dnd-kit/react';
+import { PointerSensor, PointerActivationConstraints } from '@dnd-kit/dom';
 import { Column } from './Column.jsx';
+import { TaskCard } from './TaskCard.jsx';
+import { BoardSkeleton, LoadError } from './BoardSkeleton.jsx';
 import { fetchWithAuth } from '../../services/api.js';
+import { notify, UNDO_DURATION_MS } from '../../notify.js';
+
+const VALID_STATUSES = ['todo', 'in-progress', 'done'];
+
+// Task.project may be an ObjectId string or a populated { _id } object.
+const taskProjectId = (task) => task?.project?._id || task?.project || null;
 
 const PRIORITY_OPTIONS = [
     { value: 'All',    label: 'All Priorities',   dot: 'bg-slate-400' },
@@ -58,30 +68,149 @@ const FilterDropdown = ({ value, options, onChange }) => {
     );
 };
 
-export const Board = ({ activeProject, searchQuery, onOpenTaskModal, refreshTrigger }) => {
+export const Board = ({
+    activeProject,
+    projectsLoading = false,
+    searchQuery,
+    onOpenTaskModal,
+    createdTask,
+    onCreatedTaskConsumed,
+}) => {
     const [tasks, setTasks] = useState([]);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
+    const [retryKey, setRetryKey] = useState(0);
     const [priorityFilter, setPriorityFilter] = useState('All');
 
+    // Delayed DELETE entries: taskId -> { task, timeoutId, toastId }.
+    // Undo cancels the timeout so the API never runs; flush fires DELETE immediately.
+    const pendingDeletesRef = useRef(new Map());
+    const activeProjectIdRef = useRef(activeProject?._id);
+    // Survives an in-flight GET that started before POST returned, so setTasks(data)
+    // cannot wipe a card the user just created.
+    const pendingCreatedRef = useRef(null);
+
     useEffect(() => {
-        if (!activeProject?._id) return;
+        activeProjectIdRef.current = activeProject?._id;
+    }, [activeProject?._id]);
+
+    useEffect(() => {
+        if (!activeProject?._id) {
+            setTasks([]);
+            setLoading(false);
+            return;
+        }
+
+        const projectId = activeProject._id;
+        // Drop leftover cards immediately so Project B never paints Project A's list
+        // while the new GET is in flight.
+        setTasks([]);
+        setLoading(true);
+        setLoadError(false);
+
+        const controller = new AbortController();
 
         const loadTasks = async () => {
-            setLoading(true);
             try {
-                const data = await fetchWithAuth(`/tasks/${activeProject._id}`);
-                setTasks(data);
+                const data = await fetchWithAuth(`/tasks/${projectId}`, {
+                    signal: controller.signal,
+                });
+                if (controller.signal.aborted) return;
+
+                setTasks(() => {
+                    const pending = pendingCreatedRef.current;
+                    const pendingBelongsHere =
+                        pending &&
+                        String(taskProjectId(pending)) === String(projectId) &&
+                        !data.some((t) => t._id === pending._id);
+                    return pendingBelongsHere ? [pending, ...data] : data;
+                });
             } catch (err) {
-                console.error('Failed to load board tasks:', err.message);
+                // Switching projects aborts the previous GET. That is not a user-facing failure.
+                if (err.name === 'AbortError') return;
+                setLoadError(true);
+                notify.error('Could not load board data.');
             } finally {
-                setLoading(false);
+                if (!controller.signal.aborted) setLoading(false);
             }
         };
 
         loadTasks();
-    }, [activeProject?._id, refreshTrigger]);
+        return () => controller.abort();
+    }, [activeProject?._id, retryKey]);
+
+    useEffect(() => {
+        if (!createdTask) return;
+
+        const createdProjectId = taskProjectId(createdTask);
+        // A leftover createdTask from Project A must not be inserted into Project B.
+        if (
+            activeProject?._id &&
+            createdProjectId &&
+            String(createdProjectId) !== String(activeProject._id)
+        ) {
+            onCreatedTaskConsumed?.();
+            return;
+        }
+
+        pendingCreatedRef.current = createdTask;
+        setTasks((prev) => {
+            if (prev.some((t) => t._id === createdTask._id)) return prev;
+            return [createdTask, ...prev];
+        });
+        onCreatedTaskConsumed?.();
+    }, [createdTask, activeProject?._id, onCreatedTaskConsumed]);
+
+    // If the user switches project (or leaves the board) during the 4s grace period,
+    // DELETE must still fire so a later GET of the old project does not resurrect the card.
+    useEffect(() => {
+        return () => {
+            const pendingEntries = [...pendingDeletesRef.current.entries()];
+            pendingDeletesRef.current.clear();
+
+            pendingEntries.forEach(([taskId, pending]) => {
+                clearTimeout(pending.timeoutId);
+                if (pending.toastId) notify.dismiss(pending.toastId);
+
+                fetchWithAuth(`/tasks/${taskId}`, { method: 'DELETE' }).catch(() => {
+                    notify.error('Could not delete ticket.');
+                });
+            });
+        };
+    }, [activeProject?._id]);
+
+    const commitDelete = async (taskId) => {
+        const pending = pendingDeletesRef.current.get(taskId);
+        if (!pending) return;
+
+        pendingDeletesRef.current.delete(taskId);
+        if (pending.toastId) notify.dismiss(pending.toastId);
+
+        try {
+            await fetchWithAuth(`/tasks/${taskId}`, { method: 'DELETE' });
+        } catch (err) {
+            // Grace period already ended (timeout or flush). Server/network failure must
+            // surface as an error toast — the card looked deleted but the API rejected it.
+            notify.error('Could not delete ticket.');
+
+            const taskProjectId = pending.task.project?._id || pending.task.project;
+            const currentProjectId = activeProjectIdRef.current;
+            const stillOnSameProject =
+                !taskProjectId ||
+                !currentProjectId ||
+                String(taskProjectId) === String(currentProjectId);
+
+            if (stillOnSameProject) {
+                setTasks((prev) => {
+                    if (prev.some((t) => t._id === taskId)) return prev;
+                    return [...prev, pending.task];
+                });
+            }
+        }
+    };
 
     const handleStatusChange = async (taskId, newStatus) => {
+        const snapshot = tasks;
         setTasks((prevTasks) =>
             prevTasks.map((t) => (t._id === taskId ? { ...t, status: newStatus } : t))
         );
@@ -92,23 +221,92 @@ export const Board = ({ activeProject, searchQuery, onOpenTaskModal, refreshTrig
                 body: JSON.stringify({ status: newStatus }),
             });
         } catch (err) {
-            const data = await fetchWithAuth(`/tasks/${activeProject._id}`);
-            setTasks(data);
+            setTasks(snapshot);
+            notify.error('Could not update ticket status.');
         }
     };
 
-    const handleDeleteTask = async (taskId) => {
-        if (!window.confirm('Delete this ticket?')) return;
+    const handleDeleteTask = (taskId) => {
+        const task =
+            tasks.find((t) => t._id === taskId) ||
+            (createdTask?._id === taskId ? createdTask : null);
+        if (!task) return;
+
         setTasks((prev) => prev.filter((t) => t._id !== taskId));
-        try {
-            await fetchWithAuth(`/tasks/${taskId}`, { method: 'DELETE' });
-        } catch (err) {
-            console.error(err);
-        }
+
+        const timeoutId = setTimeout(() => {
+            commitDelete(taskId);
+        }, UNDO_DURATION_MS);
+
+        const toastId = notify.undo({
+            message: 'Ticket deleted',
+            duration: UNDO_DURATION_MS,
+            onUndo: () => {
+                const pending = pendingDeletesRef.current.get(taskId);
+                if (!pending) return;
+                clearTimeout(pending.timeoutId);
+                pendingDeletesRef.current.delete(taskId);
+                setTasks((prev) => {
+                    if (prev.some((t) => t._id === taskId)) return prev;
+                    return [...prev, task];
+                });
+            },
+        });
+
+        pendingDeletesRef.current.set(taskId, { task, timeoutId, toastId });
     };
+
+    const handleDragEnd = (event) => {
+        if (event.canceled) return;
+
+        const { source, target } = event.operation;
+        if (!source || !target) return;
+
+        const taskId = String(source.id);
+        const newStatus = String(target.id);
+        if (!VALID_STATUSES.includes(newStatus)) return;
+
+        const fromStatus = source.data?.status ?? tasks.find((t) => t._id === taskId)?.status;
+        if (fromStatus === newStatus) return;
+
+        handleStatusChange(taskId, newStatus);
+    };
+
+    const dndSensors = (defaults) => [
+        ...defaults.filter((sensor) => sensor !== PointerSensor),
+        PointerSensor.configure({
+            activationConstraints(event) {
+                if (event.pointerType === 'touch') {
+                    return [
+                        new PointerActivationConstraints.Delay({ value: 250, tolerance: 5 }),
+                    ];
+                }
+                return [
+                    new PointerActivationConstraints.Distance({ value: 8 }),
+                ];
+            },
+        }),
+    ];
+
+    const tasksWithCreated = useMemo(() => {
+        const scoped = tasks.filter((task) => {
+            const projectId = taskProjectId(task);
+            return !projectId || String(projectId) === String(activeProject?._id);
+        });
+
+        if (!createdTask) return scoped;
+
+        const createdBelongsHere =
+            !taskProjectId(createdTask) ||
+            String(taskProjectId(createdTask)) === String(activeProject?._id);
+
+        if (!createdBelongsHere) return scoped;
+        if (scoped.some((t) => t._id === createdTask._id)) return scoped;
+        return [createdTask, ...scoped];
+    }, [tasks, createdTask, activeProject?._id]);
 
     const filteredTasks = useMemo(() => {
-        return tasks.filter((task) => {
+        return tasksWithCreated.filter((task) => {
             const matchesSearch =
                 task.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
                 task.description?.toLowerCase().includes(searchQuery.toLowerCase());
@@ -118,7 +316,15 @@ export const Board = ({ activeProject, searchQuery, onOpenTaskModal, refreshTrig
 
             return matchesSearch && matchesPriority;
         });
-    }, [tasks, searchQuery, priorityFilter]);
+    }, [tasksWithCreated, searchQuery, priorityFilter]);
+
+    if (projectsLoading) {
+        return (
+            <div className="h-full flex flex-col">
+                <BoardSkeleton />
+            </div>
+        );
+    }
 
     if (!activeProject) {
         return (
@@ -128,33 +334,19 @@ export const Board = ({ activeProject, searchQuery, onOpenTaskModal, refreshTrig
         );
     }
 
-    return (
-        <div className="h-full flex flex-col">
-            {/* Project Title Bar */}
-            <div className="flex items-center justify-between mb-5">
-                <div className="flex items-center gap-2.5">
-                    <span className="text-purple-500"><RiFolder3Line size={20} /></span>
-                    <h2 className="text-xl font-bold text-slate-800 tracking-tight">
-                        {activeProject.name}
-                    </h2>
-                </div>
-                {/* Priority Filter */}
-                <FilterDropdown
-                    value={priorityFilter}
-                    options={PRIORITY_OPTIONS}
-                    onChange={setPriorityFilter}
+    const renderBoardBody = () => {
+        if (loading) return <BoardSkeleton />;
+        if (loadError) {
+            return (
+                <LoadError
+                    message="Could not load board data."
+                    onRetry={() => setRetryKey((key) => key + 1)}
                 />
-            </div>
+            );
+        }
 
-            {/* Separator */}
-            <div className="border-t border-slate-200/80 mb-5" />
-
-
-            {loading ? (
-                <div className="flex-1 flex items-center justify-center text-xs font-medium text-slate-400">
-                    Loading board data...
-                </div>
-            ) : (
+        return (
+            <DragDropProvider sensors={dndSensors} onDragEnd={handleDragEnd}>
                 <div className="flex-1 flex gap-4 overflow-x-auto pb-4 items-start">
                     <Column
                         title="Todo"
@@ -181,7 +373,38 @@ export const Board = ({ activeProject, searchQuery, onOpenTaskModal, refreshTrig
                         onQuickAdd={(s) => onOpenTaskModal(s)}
                     />
                 </div>
-            )}
+
+                <DragOverlay>
+                    {(source) => {
+                        const overlayTask = tasksWithCreated.find((t) => t._id === source.id);
+                        if (!overlayTask) return null;
+                        return <TaskCard task={overlayTask} isOverlay />;
+                    }}
+                </DragOverlay>
+            </DragDropProvider>
+        );
+    };
+
+    return (
+        <div className="h-full flex flex-col">
+            <div className="flex items-center justify-between mb-5">
+                <div className="flex items-center gap-2.5">
+                    {/* Same slate as the title so the icon does not read as a leftover link */}
+                    <RiFolder3Line size={20} className="text-slate-800 shrink-0" />
+                    <h2 className="text-xl font-semibold text-slate-800 tracking-tight leading-none">
+                        {activeProject.name}
+                    </h2>
+                </div>
+                <FilterDropdown
+                    value={priorityFilter}
+                    options={PRIORITY_OPTIONS}
+                    onChange={setPriorityFilter}
+                />
+            </div>
+
+            <div className="border-t border-slate-200/80 mb-5" />
+
+            {renderBoardBody()}
         </div>
     );
 };

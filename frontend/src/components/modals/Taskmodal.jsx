@@ -1,6 +1,7 @@
 // src/components/modals/TaskModal.jsx
 import { useState, useEffect } from 'react';
 import { fetchWithAuth } from '../../services/api.js';
+import { notify } from '../../notify.js';
 
 export const TaskModal = ({
     isOpen,
@@ -26,7 +27,7 @@ export const TaskModal = ({
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!formData.title.trim()) return alert('Task title is required');
+        if (!formData.title.trim()) return;
 
         setSubmitting(true);
         try {
@@ -43,10 +44,10 @@ export const TaskModal = ({
                 body: JSON.stringify(payload),
             });
 
+            notify.success('Ticket created');
             onTaskCreated(newTask);
             onClose();
 
-            // Reset form state
             setFormData({
                 title: '',
                 description: '',
@@ -55,8 +56,7 @@ export const TaskModal = ({
                 dueDate: '',
             });
         } catch (err) {
-            console.error('Failed to create ticket:', err.message);
-            alert('Error creating ticket. Please try again.');
+            notify.error(err.message || 'Could not create ticket.');
         } finally {
             setSubmitting(false);
         }
@@ -72,8 +72,10 @@ export const TaskModal = ({
                         <p className="text-xs text-slate-400">Fill in details to create a task card</p>
                     </div>
                     <button
+                        type="button"
                         onClick={onClose}
-                        className="text-slate-400 hover:text-slate-600 font-bold text-sm w-7 h-7 rounded-full hover:bg-slate-100 flex items-center justify-center transition-colors"
+                        disabled={submitting}
+                        className="text-slate-400 hover:text-slate-600 font-bold text-sm w-7 h-7 rounded-full hover:bg-slate-100 flex items-center justify-center transition-colors disabled:opacity-50"
                     >
                         ✕
                     </button>
@@ -147,16 +149,17 @@ export const TaskModal = ({
                         <button
                             type="button"
                             onClick={onClose}
-                            className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                            disabled={submitting}
+                            className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
                             disabled={submitting}
-                            className="px-4 py-2 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-sm transition-colors"
+                            className="px-4 py-2 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-sm transition-colors disabled:opacity-70"
                         >
-                            {submitting ? 'Saving...' : 'Create Ticket'}
+                            {submitting ? 'Creating...' : 'Create Ticket'}
                         </button>
                     </div>
                 </form>

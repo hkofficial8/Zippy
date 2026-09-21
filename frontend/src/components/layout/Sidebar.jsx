@@ -62,23 +62,30 @@ export const Sidebar = ({
 
                 {/* Workspace Project Tree */}
                 <div>
-                    {/* Add New Project button — ABOVE projects list */}
-                    <button
-                        onClick={onOpenCreateProject}
-                        className="w-full flex items-center gap-2 px-3 py-2 mb-2 text-[13px] font-semibold text-slate-700 hover:text-purple-700 hover:bg-slate-200/50 rounded-md transition-colors"
-                    >
-                        <RiAddLine size={14} />
-                        Add new project
-                    </button>
-
-                    {/* Projects header row */}
-                    <div className="flex items-center justify-between px-2 mb-1">
+                    {/*
+                      One chrome row: left cluster toggles the list, + stays mounted
+                      so collapse never hides the create action.
+                    */}
+                    <div className="flex items-center justify-between px-3 h-8 mb-1">
                         <button
-                            onClick={() => setIsProjectsOpen(!isProjectsOpen)}
-                            className="flex items-center gap-1 text-[11px] font-bold text-slate-400 uppercase tracking-wider hover:text-slate-600 transition-colors"
+                            type="button"
+                            onClick={() => setIsProjectsOpen((open) => !open)}
+                            aria-expanded={isProjectsOpen}
+                            className="flex items-center gap-1.5 min-w-0 text-slate-500 hover:text-slate-700 transition-colors"
                         >
-                            <span>{isProjectsOpen ? <RiArrowDownSLine size={14} /> : <RiArrowRightSLine size={14} />}</span>
-                            Projects
+                            {isProjectsOpen ? <RiArrowDownSLine size={14} /> : <RiArrowRightSLine size={14} />}
+                            <span className="text-[11px] font-medium uppercase tracking-wider">
+                                Projects
+                            </span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={onOpenCreateProject}
+                            aria-label="Add project"
+                            className="w-6 h-6 flex items-center justify-center rounded-md text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+                        >
+                            <RiAddLine size={14} />
                         </button>
                     </div>
 
@@ -95,11 +102,12 @@ export const Sidebar = ({
                                                 onClick={() => onSelectProject(proj._id)}
                                                 className={`flex-1 text-left px-3 py-2 rounded-md text-sm transition-colors flex items-center gap-2 ${
                                                     isActive
-                                                        ? 'font-semibold text-purple-600'
-                                                        : 'font-medium text-slate-500 hover:bg-slate-200/40 hover:text-slate-800'
+                                                        ? 'bg-[#F4F1FF] font-medium text-slate-900'
+                                                        : 'font-medium text-slate-500 hover:bg-[#F2F3F8] hover:text-slate-800'
                                                 }`}
                                             >
-                                                <span className={isActive ? 'text-purple-500' : 'text-slate-400'}>
+                                                {/* Icon inherits row hierarchy — no purple link color */}
+                                                <span className={isActive ? 'text-slate-700' : 'text-slate-400'}>
                                                     <RiFolder3Line size={15} />
                                                 </span>
                                                 <span className="truncate">{proj.name}</span>

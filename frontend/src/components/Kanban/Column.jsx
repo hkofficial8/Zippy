@@ -1,10 +1,18 @@
 // src/components/kanban/Column.jsx
 import React from 'react';
 import { RiMoreLine, RiAddLine } from 'react-icons/ri';
+import { useDroppable } from '@dnd-kit/react';
 import { TaskCard } from './TaskCard.jsx';
 
 export const Column = ({ title, status, tasks = [], onStatusChange, onDeleteTask, onQuickAdd }) => {
     const columnTasks = tasks.filter((task) => task.status === status);
+
+    // Column id === Task.status so onDragEnd can persist without a lookup table.
+    // Cards are not droppable; the column rect includes them, so a drop on a card still hits this column.
+    const { ref, isDropTarget } = useDroppable({
+        id: status,
+        accept: 'item',
+    });
 
     const getColumnStyle = () => {
         switch (status) {
@@ -42,7 +50,12 @@ export const Column = ({ title, status, tasks = [], onStatusChange, onDeleteTask
     const style = getColumnStyle();
 
     return (
-        <div className={`flex-1 min-w-[270px] max-w-[340px] flex flex-col rounded-lg border ${style.border} ${style.outerBg} p-3`}>
+        <div
+            ref={ref}
+            className={`flex-1 min-w-[270px] max-w-[340px] flex flex-col rounded-lg border ${style.border} ${style.outerBg} p-3 ${
+                isDropTarget ? 'ring-2 ring-purple-400 ring-offset-1' : ''
+            }`}
+        >
             {/* Column Header */}
             <div className="flex items-center justify-between mb-3 px-1">
                 <div className="flex items-center gap-2">
@@ -69,8 +82,8 @@ export const Column = ({ title, status, tasks = [], onStatusChange, onDeleteTask
                 </div>
             </div>
 
-            {/* Task Stack — grows with tasks */}
-            <div className="space-y-2 mb-2">
+            {/* Task Stack — min-h keeps empty columns a real drop target */}
+            <div className="space-y-2 mb-2 min-h-16">
                 {columnTasks.length === 0 ? (
                     <div className="h-16 border border-dashed border-slate-300/70 rounded-md flex items-center justify-center text-xs text-slate-400">
                         No tickets

@@ -1,6 +1,7 @@
 // src/components/modals/ProjectModal.jsx
 import { useState } from 'react';
 import { fetchWithAuth } from '../../services/api.js';
+import { notify } from '../../notify.js';
 
 export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
     const [name, setName] = useState('');
@@ -11,7 +12,7 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        if (!name.trim()) return alert('Project name is required');
+        if (!name.trim()) return;
 
         setLoading(true);
         try {
@@ -20,13 +21,13 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
                 body: JSON.stringify({ name, description }),
             });
 
+            notify.success('Project created');
             onProjectCreated(newProject);
             setName('');
             setDescription('');
             onClose();
         } catch (err) {
-            console.error('Failed to create workspace:', err.message);
-            alert('Error creating workspace project.');
+            notify.error(err.message || 'Could not create project.');
         } finally {
             setLoading(false);
         }
@@ -42,8 +43,10 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
                         <p className="text-xs text-slate-400">Organize your team's tickets into a workspace</p>
                     </div>
                     <button
+                        type="button"
                         onClick={onClose}
-                        className="text-slate-400 hover:text-slate-600 font-bold text-sm w-7 h-7 rounded-full hover:bg-slate-100 flex items-center justify-center transition-colors"
+                        disabled={loading}
+                        className="text-slate-400 hover:text-slate-600 font-bold text-sm w-7 h-7 rounded-full hover:bg-slate-100 flex items-center justify-center transition-colors disabled:opacity-50"
                     >
                         ✕
                     </button>
@@ -79,14 +82,15 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
                         <button
                             type="button"
                             onClick={onClose}
-                            className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+                            disabled={loading}
+                            className="px-4 py-2 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors disabled:opacity-50"
                         >
                             Cancel
                         </button>
                         <button
                             type="submit"
                             disabled={loading}
-                            className="px-4 py-2 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-sm transition-colors"
+                            className="px-4 py-2 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-sm transition-colors disabled:opacity-70"
                         >
                             {loading ? 'Creating...' : 'Create Project'}
                         </button>

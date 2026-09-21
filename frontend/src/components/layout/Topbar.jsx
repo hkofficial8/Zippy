@@ -21,8 +21,8 @@ export const Topbar = ({ searchQuery, onSearchChange }) => {
 
     return (
         <header className="h-14 bg-[#F8F9FA] border-b border-slate-200/70 px-6 flex items-center justify-between flex-shrink-0">
-            {/* Search Input */}
-            <div className="flex-1 max-w-lg">
+            {/* Search stays 320px so it anchors left instead of stretching into a hollow bar */}
+            <div className="flex-1 max-w-[320px]">
                 <div className="relative">
                     <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
                         <RiSearchLine size={16} />
@@ -32,7 +32,7 @@ export const Topbar = ({ searchQuery, onSearchChange }) => {
                         value={searchQuery}
                         onChange={(e) => onSearchChange(e.target.value)}
                         placeholder="Search tickets, projects..."
-                        className="w-full pl-10 pr-4 py-2 text-sm bg-white border border-slate-200 rounded-md text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400 transition-all"
+                        className="w-full h-10 pl-10 pr-4 text-sm bg-slate-50 border border-slate-200 rounded-[10px] text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-[#6D4CFF]/40 focus:ring-2 focus:ring-[#6D4CFF]/15 transition-all"
                     />
                 </div>
             </div>
