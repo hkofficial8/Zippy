@@ -52,6 +52,17 @@ A full-stack task management application inspired by Jira, designed to help team
 - **Task Management:** Create, update, and manage task priorities and assignees.
 - **Responsive UI:** Modern, clean, and responsive design built with Tailwind CSS.
 
+## Run on another PC
+`node_modules` is not in git. After clone, install packages locally and add your own env file.
+
+1. `git clone https://github.com/hkofficial8/Jira.git`
+2. Copy `backend/.env.example` to `backend/.env` and set `MONGO_URI` (and `JWT_SECRET`).
+3. Install from the repo root, then each app:
+   - `npm install`
+   - `npm install --prefix backend`
+   - `npm install --prefix frontend`
+4. From the repo root: `npm run dev`
+
 * **[2026-09-19 17:20] Added/Fixed:** Tickets can be dragged between Kanban columns to update status, with a drag overlay and no persisted card order yet.
 
 * **[2026-09-19 23:58] Added/Fixed:** Board data loads behind a column skeleton with retry on failure, create actions show pending toasts, and ticket delete uses a 4-second undo window before the API call.
