@@ -81,9 +81,47 @@
   2. *Why a background pill instead of purple text?* -> Hint: Color-only selection fails contrast and looks like a hyperlink; a fill is the scan target.
 
 
+  ### 2026-09-23 - Project URL routes and dashboard shell
+- **What**: Added `/project/:projectId` so the board loads tasks for that project only. After login, `/` redirects to `/dashboard`, which shows “This is the dashboard” inside the existing sidebar. Clicking a project opens its board. Creating a project does the same.
+- **Why**: Screens were swapped in React state, so the address bar never changed and there was no way to open one project’s tasks. The dashboard placeholder had no sidebar, so there was nothing to click.
+- **Key Concepts/APIs Used**: [React Router `BrowserRouter`, `Routes`, `Route`, `Navigate`, `useParams`, `useNavigate`, URL as the source of the active project id]
+- **⚡ Hard Errors & Traps**:
+ - **Issue/Error**: `BrowserRouter is not defined`, `Route is not defined`, `Project is not defined`, `activeProjectId is not defined`
+ - **Root Cause**: The router components were rendered without imports, and `Project.jsx` still read `activeProjectId` after that state was deleted.
+ - **Fix Applied**: Import `BrowserRouter`, `Route`, and `Project`. Read `projectId` from `useParams()` and navigate on sidebar clicks instead of `setActiveProjectId`.
+ - **Seen before?**: Related to [2026-09-20 01:46] Board Task Leak on Project Change, but that one was leftover board state. This one is a variable that no longer exists.
+ - *Interview Prep Prompt*: Practice the symptom → investigation → root cause → fix narrative out loud.
+ - **Issue/Error**: `No routes matched location "/"`
+ - **Root Cause**: Login left the URL at `/`, and the only logged-in route was `/project/:projectId`.
+ - **Fix Applied**: Match `/` with `<Navigate to="/dashboard" replace />` and render a dashboard route.
+ - **Seen before?**: No.
+- **Interview Prep**:
+ 1. *Where does the board get the project id?* → Hint: `useParams()` on `/project/:projectId`, then `GET /tasks/${projectId}`. The sidebar list is only for names.
+ 2. *Why did login warn “No routes matched location /”?* → Hint: Setting `user` re-renders `<Routes>`, but the path was still `/` and nothing was registered for it.
+ 3. *Why keep the project id in the URL instead of `useState`?* → Hint: Refresh and a pasted link reopen the same board. State defaults back to whichever project the effect picks.
 
 
 
 
 
 
+
+
+/error
+1. Problem / symptoms
+The app crashed on load, and the console named missing values: BrowserRouter, Route, Project, and activeProjectId. After those were defined, a logged-in visit still logged No routes matched location "/". The screen for / was blank because no route claimed that path.
+
+2. Root cause and how it was diagnosed
+main.jsx rendered <BrowserRouter> with no import. App.jsx rendered <Route> and <Project> but only imported Routes. A second return for Login sat under the first return, so it never ran. Project.jsx imported useParams and never called it, then still used activeProjectId after that useState was removed. The browser points at the line that reads the missing name. The / warning is the same incomplete table: login does not change the path, and /project/:projectId does not match /.
+
+3. Applied fix and why it works
+Import the router pieces that the JSX uses. In Project, const { projectId } = useParams() is the id. Sidebar and “create project” call navigate(/project/${id}). The board already requests GET /tasks/${activeProject._id}, and activeProject is the list item whose _id equals that param. For /, a logged-in <Navigate to="/dashboard" replace /> runs before the warning, and /dashboard renders the placeholder inside Layout so the sidebar is on screen.
+
+4. Alternatives considered and why they were rejected
+Keeping activeProjectId in state and ignoring the URL still leaves refresh and shared links on the wrong board. Putting the whole board back on /dashboard removes the separate project URL you asked for. A catch-all route that renders nothing would silence the warning and still leave / blank.
+
+5. Lesson learned
+Deleting a state variable means every remaining read of that name has to move to the new source, here the URL param. A <Routes> block only covers paths you listed. Login does not change the path by itself.
+
+6. Repeat check
+Not the same root cause as [2026-09-20 01:46] Board Task Leak on Project Change. That bug was old tasks still sitting in board state. This one was a deleted variable plus a path with no route.
