@@ -55,7 +55,7 @@ const STATUS_OPTIONS = [
 ];
 
 /* ---------- TaskCard ---------- */
-export const TaskCard = ({ task, onStatusChange, onDelete, isOverlay = false }) => {
+export const TaskCard = ({ task, onStatusChange, onDelete, onEdit, isOverlay = false }) => {
     const [menuOpen, setMenuOpen] = useState(false);
     const menuRef = useRef(null);
 
@@ -106,7 +106,11 @@ export const TaskCard = ({ task, onStatusChange, onDelete, isOverlay = false }) 
                     {task.title}
                 </h4>
                 {!isOverlay && (
-                    <div className="relative flex-shrink-0" ref={menuRef}>
+                    <div
+                        className="relative flex-shrink-0"
+                        ref={menuRef}
+                        onPointerDown={(e) => e.stopPropagation()}
+                    >
                         <button
                             type="button"
                             onClick={(e) => {
@@ -123,6 +127,23 @@ export const TaskCard = ({ task, onStatusChange, onDelete, isOverlay = false }) 
                                 className="absolute right-0 top-6 z-50 bg-white border border-slate-200 rounded-lg overflow-hidden min-w-[112px]"
                                 style={{ boxShadow: '0 4px 16px rgba(0,0,0,0.10)' }}
                             >
+
+
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setMenuOpen(false);
+                                        // Purpose: open the shared modal in edit mode for this card.
+                                        // Data source: the task object already rendered on this card.
+                                        // Downstream: Column -> Board -> Dashboard -> TaskModal.
+                                        onEdit?.(task);
+                                    }}
+                                    className="w-full text-left px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                    Edit
+                                </button>
+
                                 <button
                                     type="button"
                                     onClick={(e) => {
@@ -134,6 +155,10 @@ export const TaskCard = ({ task, onStatusChange, onDelete, isOverlay = false }) 
                                 >
                                     Delete
                                 </button>
+
+                               
+                            
+
                             </div>
                         )}
                     </div>

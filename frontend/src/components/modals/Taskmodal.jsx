@@ -3,25 +3,59 @@ import { useState, useEffect } from 'react';
 import { fetchWithAuth } from '../../services/api.js';
 import { notify } from '../../notify.js';
 
+const EMPTY_FORM = {
+    title: '',
+    description: '',
+    status: 'todo',
+    priority: 'medium',
+    dueDate: '',
+};
+
+// Purpose: turn a Mongo date into the YYYY-MM-DD string an <input type="date"> needs.
+// Data source: task.dueDate on the task document (ISO string or Date).
+// Downstream: formData.dueDate, which the PUT body sends back.
+const toDateInputValue = (value) => {
+    if (!value) return '';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '';
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
 export const TaskModal = ({
     isOpen,
     onClose,
     activeProjectId,
     defaultStatus = 'todo',
-    onTaskCreated
+    editingTask = null,
+    onTaskCreated,
+    onTaskUpdated,
 }) => {
-    const [formData, setFormData] = useState({
-        title: '',
-        description: '',
-        status: defaultStatus,
-        priority: 'medium',
-        dueDate: '',
-    });
+    const [formData, setFormData] = useState(EMPTY_FORM);
     const [submitting, setSubmitting] = useState(false);
+    const isEditing = Boolean(editingTask);
 
     useEffect(() => {
-        setFormData((prev) => ({ ...prev, status: defaultStatus }));
-    }, [defaultStatus]);
+        if (!isOpen) return;
+
+        if (editingTask) {
+            setFormData({
+                title: editingTask.title || '',
+                description: editingTask.description || '',
+                status: editingTask.status || 'todo',
+                priority: editingTask.priority || 'medium',
+                dueDate: toDateInputValue(editingTask.dueDate),
+            });
+            return;
+        }
+
+        setFormData({
+            ...EMPTY_FORM,
+            status: defaultStatus,
+        });
+    }, [isOpen, editingTask, defaultStatus]);
 
     if (!isOpen) return null;
 
@@ -31,8 +65,30 @@ export const TaskModal = ({
 
         setSubmitting(true);
         try {
+            if (isEditing) {
+                // Purpose: save title, description, status, priority, and due date for one card.
+                // Data source: this form. project is omitted so the task stays on its board.
+                // Downstream: onTaskUpdated hands the PUT response to Board, which replaces that card.
+                const updatedTask = await fetchWithAuth(`/tasks/${editingTask._id}`, {
+                    method: 'PUT',
+                    body: JSON.stringify({
+                        title: formData.title.trim(),
+                        description: formData.description,
+                        status: formData.status,
+                        priority: formData.priority,
+                        dueDate: formData.dueDate || null,
+                    }),
+                });
+
+                notify.success('Ticket updated');
+                onTaskUpdated?.(updatedTask);
+                onClose();
+                return;
+            }
+
             const payload = {
                 ...formData,
+                title: formData.title.trim(),
                 project: activeProjectId,
             };
             if (!payload.dueDate) {
@@ -47,16 +103,9 @@ export const TaskModal = ({
             notify.success('Ticket created');
             onTaskCreated(newTask);
             onClose();
-
-            setFormData({
-                title: '',
-                description: '',
-                status: 'todo',
-                priority: 'medium',
-                dueDate: '',
-            });
+            setFormData({ ...EMPTY_FORM });
         } catch (err) {
-            notify.error(err.message || 'Could not create ticket.');
+            notify.error(err.message || (isEditing ? 'Could not update ticket.' : 'Could not create ticket.'));
         } finally {
             setSubmitting(false);
         }
@@ -68,8 +117,12 @@ export const TaskModal = ({
                 {/* Header */}
                 <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-100">
                     <div>
-                        <h3 className="text-lg font-bold text-slate-800">Add New Ticket</h3>
-                        <p className="text-xs text-slate-400">Fill in details to create a task card</p>
+                        <h3 className="text-lg font-bold text-slate-800">
+                            {isEditing ? 'Edit Ticket' : 'Add New Ticket'}
+                        </h3>
+                        <p className="text-xs text-slate-400">
+                            {isEditing ? 'Update this task card' : 'Fill in details to create a task card'}
+                        </p>
                     </div>
                     <button
                         type="button"
@@ -159,7 +212,9 @@ export const TaskModal = ({
                             disabled={submitting}
                             className="px-4 py-2 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-sm transition-colors disabled:opacity-70"
                         >
-                            {submitting ? 'Creating...' : 'Create Ticket'}
+                            {submitting
+                                ? (isEditing ? 'Saving...' : 'Creating...')
+                                : (isEditing ? 'Save changes' : 'Create Ticket')}
                         </button>
                     </div>
                 </form>

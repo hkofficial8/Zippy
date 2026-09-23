@@ -113,7 +113,11 @@ export const Sidebar = ({
                                                 <span className="truncate">{proj.name}</span>
                                             </button>
                                             {/* Three-dot menu for project */}
-                                            <button className="opacity-0 group-hover/proj:opacity-100 text-slate-400 hover:text-slate-700 pr-1 transition-all">
+                                            <button 
+                                            type="button" 
+                                            onDelete={() => onDeleteProject(proj._id)}
+                                            onEdit={() => onEditProject(proj._id)}
+                                            className="opacity-0 group-hover/proj:opacity-100 text-slate-400 hover:text-slate-700 pr-1 transition-all">
                                                 <RiMoreLine size={15} />
                                             </button>
                                         </li>

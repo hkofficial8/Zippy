@@ -75,6 +75,9 @@ export const Board = ({
     onOpenTaskModal,
     createdTask,
     onCreatedTaskConsumed,
+    updatedTask,
+    onUpdatedTaskConsumed,
+    onEditTask,
 }) => {
     const [tasks, setTasks] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -160,6 +163,34 @@ export const Board = ({
         });
         onCreatedTaskConsumed?.();
     }, [createdTask, activeProject?._id, onCreatedTaskConsumed]);
+
+    useEffect(() => {
+        if (!updatedTask) return;
+
+        const updatedProjectId = taskProjectId(updatedTask);
+        // An update saved for another project must not rewrite this board's cards.
+        if (
+            activeProject?._id &&
+            updatedProjectId &&
+            String(updatedProjectId) !== String(activeProject._id)
+        ) {
+            onUpdatedTaskConsumed?.();
+            return;
+        }
+
+        // Keep the create-race copy in sync so a late GET cannot restore pre-edit fields.
+        if (pendingCreatedRef.current?._id === updatedTask._id) {
+            pendingCreatedRef.current = updatedTask;
+        }
+
+        // Purpose: swap one card after PUT, without refetching the whole column.
+        // Data source: the task document returned by PUT /api/tasks/:id.
+        // Downstream: Column filters by status, so a status change moves the card.
+        setTasks((prev) =>
+            prev.map((task) => (task._id === updatedTask._id ? updatedTask : task))
+        );
+        onUpdatedTaskConsumed?.();
+    }, [updatedTask, activeProject?._id, onUpdatedTaskConsumed]);
 
     // If the user switches project (or leaves the board) during the 4s grace period,
     // DELETE must still fire so a later GET of the old project does not resurrect the card.
@@ -254,6 +285,14 @@ export const Board = ({
         });
 
         pendingDeletesRef.current.set(taskId, { task, timeoutId, toastId });
+    };
+
+    // Purpose: hand the clicked card to Dashboard so TaskModal can prefill it.
+    // Data source: the task object from TaskCard (same object held in `tasks`).
+    // Downstream: Dashboard sets editingTask and opens the modal.
+    const handleEdit = (task) => {
+        if (!task?._id) return;
+        onEditTask?.(task);
     };
 
     const handleDragEnd = (event) => {
@@ -354,6 +393,7 @@ export const Board = ({
                         tasks={filteredTasks}
                         onStatusChange={handleStatusChange}
                         onDeleteTask={handleDeleteTask}
+                        onEditTask={handleEdit}
                         onQuickAdd={(s) => onOpenTaskModal(s)}
                     />
                     <Column
@@ -362,6 +402,7 @@ export const Board = ({
                         tasks={filteredTasks}
                         onStatusChange={handleStatusChange}
                         onDeleteTask={handleDeleteTask}
+                        onEditTask={handleEdit}
                         onQuickAdd={(s) => onOpenTaskModal(s)}
                     />
                     <Column
@@ -370,6 +411,7 @@ export const Board = ({
                         tasks={filteredTasks}
                         onStatusChange={handleStatusChange}
                         onDeleteTask={handleDeleteTask}
+                        onEditTask={handleEdit}
                         onQuickAdd={(s) => onOpenTaskModal(s)}
                     />
                 </div>

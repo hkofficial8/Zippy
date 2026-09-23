@@ -4,7 +4,7 @@ import { RiMoreLine, RiAddLine } from 'react-icons/ri';
 import { useDroppable } from '@dnd-kit/react';
 import { TaskCard } from './TaskCard.jsx';
 
-export const Column = ({ title, status, tasks = [], onStatusChange, onDeleteTask, onQuickAdd }) => {
+export const Column = ({ title, status, tasks = [], onStatusChange, onDeleteTask, onQuickAdd, onEditTask }) => {
     const columnTasks = tasks.filter((task) => task.status === status);
 
     // Column id === Task.status so onDragEnd can persist without a lookup table.
@@ -95,6 +95,7 @@ export const Column = ({ title, status, tasks = [], onStatusChange, onDeleteTask
                             task={task}
                             onStatusChange={onStatusChange}
                             onDelete={onDeleteTask}
+                            onEdit={onEditTask}
                         />
                     ))
                 )}

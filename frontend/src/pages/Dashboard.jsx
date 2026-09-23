@@ -16,6 +16,10 @@ export const Dashboard = () => {
     const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
     const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
     const [taskDefaultStatus, setTaskDefaultStatus] = useState('todo');
+    // null = create mode. A task object = the modal prefills and PUTs that card.
+    const [editingTask, setEditingTask] = useState(null);
+    // Board replaces this one card locally so edit does not trigger a full GET.
+    const [updatedTask, setUpdatedTask] = useState(null);
 
     const [projectsLoading, setProjectsLoading] = useState(true);
     const [projectsError, setProjectsError] = useState(false);
@@ -52,18 +56,38 @@ export const Dashboard = () => {
     const activeProject = projects.find((p) => p._id === activeProjectId);
 
     const handleOpenTaskModal = (status = 'todo') => {
+        setEditingTask(null);
         setTaskDefaultStatus(status);
         setIsTaskModalOpen(true);
     };
 
+    // Purpose: switch the shared modal into edit mode for one card.
+    // Data source: the task object bubbled up from TaskCard.
+    // Downstream: TaskModal prefills its fields from editingTask.
+    const handleEditTask = (task) => {
+        setEditingTask(task);
+        setIsTaskModalOpen(true);
+    };
+
+    const handleCloseTaskModal = () => {
+        setIsTaskModalOpen(false);
+        setEditingTask(null);
+    };
+
     const handleSelectProject = (projectId) => {
-        // Drop a leftover createdTask so a remounted Board cannot append it to the new project.
+        // Drop leftover create/edit payloads so they cannot land on the next project.
         setCreatedTask(null);
+        setUpdatedTask(null);
+        setEditingTask(null);
+        setIsTaskModalOpen(false);
         setActiveProjectId(projectId);
     };
 
     const handleProjectCreated = (newProject) => {
         setCreatedTask(null);
+        setUpdatedTask(null);
+        setEditingTask(null);
+        setIsTaskModalOpen(false);
         setProjects((prev) => [...prev, newProject]);
         setActiveProjectId(newProject._id);
     };
@@ -72,8 +96,16 @@ export const Dashboard = () => {
         setCreatedTask(newTask);
     };
 
+    const handleTaskUpdated = (task) => {
+        setUpdatedTask(task);
+    };
+
     const handleCreatedTaskConsumed = useCallback(() => {
         setCreatedTask(null);
+    }, []);
+
+    const handleUpdatedTaskConsumed = useCallback(() => {
+        setUpdatedTask(null);
     }, []);
 
     return (
@@ -99,15 +131,20 @@ export const Dashboard = () => {
                     onOpenTaskModal={handleOpenTaskModal}
                     createdTask={createdTask}
                     onCreatedTaskConsumed={handleCreatedTaskConsumed}
+                    updatedTask={updatedTask}
+                    onUpdatedTaskConsumed={handleUpdatedTaskConsumed}
+                    onEditTask={handleEditTask}
                 />
             )}
 
             <TaskModal
                 isOpen={isTaskModalOpen}
-                onClose={() => setIsTaskModalOpen(false)}
+                onClose={handleCloseTaskModal}
                 activeProjectId={activeProjectId}
                 defaultStatus={taskDefaultStatus}
+                editingTask={editingTask}
                 onTaskCreated={handleTaskCreated}
+                onTaskUpdated={handleTaskUpdated}
             />
 
             <ProjectModal
