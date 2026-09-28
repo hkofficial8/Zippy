@@ -1,5 +1,6 @@
 // src/components/layout/Sidebar.jsx
 import { useState } from 'react';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
     RiDashboardLine,
     RiTeamLine,
@@ -20,9 +21,12 @@ export const Sidebar = ({
     onOpenCreateProject
 }) => {
     const [isProjectsOpen, setIsProjectsOpen] = useState(true);
+    const navigate = useNavigate();
+    const location = useLocation();
+    const onDashboard = location.pathname === '/dashboard';
 
     const navItems = [
-        { icon: <RiDashboardLine size={17} />, label: 'Dashboard', active: true },
+        { icon: <RiDashboardLine size={17} />, label: 'Dashboard', active: onDashboard, path: '/dashboard' },
         { icon: <RiTeamLine size={17} />, label: 'Teams' },
         { icon: <RiSettings3Line size={17} />, label: 'Settings' },
     ];
@@ -42,9 +46,13 @@ export const Sidebar = ({
 
                 {/* Navigation Links */}
                 <nav className="space-y-0.5 mb-4">
-                    {navItems.map(({ icon, label, active }) => (
+                    {navItems.map(({ icon, label, active, path }) => (
                         <button
                             key={label}
+                            type="button"
+                            onClick={() => {
+                                if (path) navigate(path);
+                            }}
                             className={`w-full flex items-center gap-3 px-3 py-2 text-sm rounded-md transition-colors ${
                                 active
                                     ? 'font-semibold text-slate-800 bg-slate-200/60'

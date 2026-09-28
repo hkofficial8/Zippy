@@ -3,3 +3,15 @@
 @theme {
   --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
 }
+
+/* Purpose: hide the scrollbar chrome without turning scrolling off.
+   Data source: none. This is only the look of an overflow box.
+   Downstream: the column card list uses this class. */
+.scroll-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scroll-hidden::-webkit-scrollbar {
+  display: none;
+}

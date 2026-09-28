@@ -8,6 +8,7 @@ import { TaskCard } from './TaskCard.jsx';
 import { BoardSkeleton, LoadError } from './BoardSkeleton.jsx';
 import { fetchWithAuth } from '../../services/api.js';
 import { notify, UNDO_DURATION_MS } from '../../notify.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 
 const VALID_STATUSES = ['todo', 'in-progress', 'done'];
 
@@ -78,7 +79,9 @@ export const Board = ({
     updatedTask,
     onUpdatedTaskConsumed,
     onEditTask,
+    onOpenMembers,
 }) => {
+    const { user } = useAuth();
     const [tasks, setTasks] = useState([]);
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
@@ -96,6 +99,32 @@ export const Board = ({
     useEffect(() => {
         activeProjectIdRef.current = activeProject?._id;
     }, [activeProject?._id]);
+
+    // Purpose: drop an assignee locally when that person is removed from the project.
+    // Data source: activeProject.members after PUT /projects/:id/members.
+    // Downstream: the card re-renders as Unassigned without waiting for another task GET.
+    useEffect(() => {
+        if (!activeProject) return;
+
+        const allowed = new Set();
+        const ownerId = String(activeProject.owner?._id || activeProject.owner || '');
+        if (ownerId) allowed.add(ownerId);
+        for (const member of activeProject.members || []) {
+            allowed.add(String(member._id || member));
+        }
+
+        setTasks((prev) => {
+            let changed = false;
+            const next = prev.map((task) => {
+                const assigneeId = task.assignee?._id || task.assignee;
+                if (!assigneeId) return task;
+                if (allowed.has(String(assigneeId))) return task;
+                changed = true;
+                return { ...task, assignee: null };
+            });
+            return changed ? next : prev;
+        });
+    }, [activeProject]);
 
     useEffect(() => {
         if (!activeProject?._id) {
@@ -359,7 +388,7 @@ export const Board = ({
 
     if (projectsLoading) {
         return (
-            <div className="h-full flex flex-col">
+            <div className="h-full min-h-0 flex flex-col">
                 <BoardSkeleton />
             </div>
         );
@@ -372,6 +401,9 @@ export const Board = ({
             </div>
         );
     }
+
+    const ownerId = activeProject.owner?._id || activeProject.owner;
+    const isOwner = Boolean(user?._id) && String(ownerId) === String(user._id);
 
     const renderBoardBody = () => {
         if (loading) return <BoardSkeleton />;
@@ -386,7 +418,7 @@ export const Board = ({
 
         return (
             <DragDropProvider sensors={dndSensors} onDragEnd={handleDragEnd}>
-                <div className="flex-1 flex gap-4 overflow-x-auto pb-4 items-start">
+                <div className="flex-1 min-h-0 flex gap-4 overflow-x-auto items-stretch">
                     <Column
                         title="Todo"
                         status="todo"
@@ -428,8 +460,8 @@ export const Board = ({
     };
 
     return (
-        <div className="h-full flex flex-col">
-            <div className="flex items-center justify-between mb-5">
+        <div className="h-full min-h-0 flex flex-col">
+            <div className="flex items-center justify-between mb-5 shrink-0">
                 <div className="flex items-center gap-2.5">
                     {/* Same slate as the title so the icon does not read as a leftover link */}
                     <RiFolder3Line size={20} className="text-slate-800 shrink-0" />
@@ -437,14 +469,25 @@ export const Board = ({
                         {activeProject.name}
                     </h2>
                 </div>
-                <FilterDropdown
-                    value={priorityFilter}
-                    options={PRIORITY_OPTIONS}
-                    onChange={setPriorityFilter}
-                />
+                <div className="flex items-center gap-2">
+                    {isOwner && (
+                        <button
+                            type="button"
+                            onClick={onOpenMembers}
+                            className="px-3 py-1.5 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50 transition-colors"
+                        >
+                            Members
+                        </button>
+                    )}
+                    <FilterDropdown
+                        value={priorityFilter}
+                        options={PRIORITY_OPTIONS}
+                        onChange={setPriorityFilter}
+                    />
+                </div>
             </div>
 
-            <div className="border-t border-slate-200/80 mb-5" />
+            <div className="border-t border-slate-200/80 mb-5 shrink-0" />
 
             {renderBoardBody()}
         </div>

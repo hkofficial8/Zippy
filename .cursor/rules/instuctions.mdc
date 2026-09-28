@@ -71,6 +71,7 @@ Every function, method, or API route needs inline comments explaining the *mecha
 ### [CURRENT DATE] - [Feature/Fix Name]
 - **What**: What was built or fixed, in plain language.
 - **Why**: What limitation or problem this solves.
+- **what code changes in what file we did**
 - **Key Concepts/APIs Used**: [Concept 1, Concept 2, ...]
 - **⚡ Hard Errors & Traps**: *(omit entirely if nothing broke)*
   - **Issue/Error**: [exact error message or keyword to Google]

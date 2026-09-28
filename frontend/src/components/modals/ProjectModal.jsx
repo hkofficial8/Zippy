@@ -1,14 +1,56 @@
 // src/components/modals/ProjectModal.jsx
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { fetchWithAuth } from '../../services/api.js';
 import { notify } from '../../notify.js';
+import { useAuth } from '../../context/AuthContext.jsx';
+import { MemberPicker } from './MemberPicker.jsx';
 
 export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
+    const { user } = useAuth();
     const [name, setName] = useState('');
     const [description, setDescription] = useState('');
+    const [users, setUsers] = useState([]);
+    const [selectedIds, setSelectedIds] = useState([]);
     const [loading, setLoading] = useState(false);
 
+    // Purpose: load every registered user when the create dialog opens.
+    // Data source: GET /api/users.
+    // Downstream: MemberPicker renders one checkbox per person.
+    useEffect(() => {
+        if (!isOpen) return;
+
+        setSelectedIds([]);
+        const controller = new AbortController();
+
+        const loadUsers = async () => {
+            try {
+                const data = await fetchWithAuth('/users', { signal: controller.signal });
+                setUsers(data);
+            } catch (err) {
+                if (err.name === 'AbortError') return;
+                notify.error('Could not load users.');
+            }
+        };
+
+        loadUsers();
+        return () => controller.abort();
+    }, [isOpen]);
+
     if (!isOpen) return null;
+
+    // Purpose: check or uncheck one extra member. The owner cannot be removed.
+    // Data source: the checkbox click, compared with the logged-in user id.
+    // Downstream: selectedIds is sent as memberIds on POST /projects.
+    const toggleMember = (userId) => {
+        if (String(userId) === String(user?._id)) return;
+
+        setSelectedIds((prev) => {
+            if (prev.includes(userId)) {
+                return prev.filter((id) => id !== userId);
+            }
+            return [...prev, userId];
+        });
+    };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -18,13 +60,18 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
         try {
             const newProject = await fetchWithAuth('/projects', {
                 method: 'POST',
-                body: JSON.stringify({ name, description }),
+                body: JSON.stringify({
+                    name,
+                    description,
+                    memberIds: selectedIds,
+                }),
             });
 
             notify.success('Project created');
             onProjectCreated(newProject);
             setName('');
             setDescription('');
+            setSelectedIds([]);
             onClose();
         } catch (err) {
             notify.error(err.message || 'Could not create project.');
@@ -36,7 +83,6 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
     return (
         <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
             <div className="bg-white border border-slate-100 rounded-2xl max-w-md w-full p-6 shadow-xl transition-all">
-                {/* Header */}
                 <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-100">
                     <div>
                         <h3 className="text-lg font-bold text-slate-800">New Project Workspace</h3>
@@ -52,7 +98,6 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
                     </button>
                 </div>
 
-                {/* Form Body */}
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>
                         <label className="block text-xs font-semibold text-slate-700 mb-1">Project Title *</label>
@@ -77,7 +122,17 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
                         />
                     </div>
 
-                    {/* Actions */}
+                    <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">Members</label>
+                        <MemberPicker
+                            users={users}
+                            ownerId={user?._id}
+                            selectedIds={selectedIds}
+                            onToggle={toggleMember}
+                            disabled={loading}
+                        />
+                    </div>
+
                     <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
                         <button
                             type="button"

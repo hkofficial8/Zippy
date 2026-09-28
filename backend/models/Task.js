@@ -27,7 +27,9 @@ const TaskSchema = new mongoose.Schema({
     },
     assignee: {
         type: mongoose.Schema.Types.ObjectId,
-        ref: 'User'
+        ref: 'User',
+        default: null
+
     },
     dueDate: {
         type: Date

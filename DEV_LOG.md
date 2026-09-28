@@ -125,3 +125,77 @@ Deleting a state variable means every remaining read of that name has to move to
 
 6. Repeat check
 Not the same root cause as [2026-09-20 01:46] Board Task Leak on Project Change. That bug was old tasks still sitting in board state. This one was a deleted variable plus a path with no route.
+
+### [2026-09-28] - [Members, assignee, and assigned-tasks dashboard]
+- **What**: A project has an owner and optional members. Only the owner adds or removes people. Any member can create, edit, drag, and delete tasks. Assignee is who the work is for, not a permission. The dashboard lists tasks assigned to the logged-in user and links to the board to edit them. Cards show the person's name from the API.
+- **Why**: `Project.members` and `Task.assignee` already existed, but create always stored only the owner, task routes only checked "is logged in", and `updateTask` wrote the whole request body. The dashboard was the placeholder "This is the dashboard". The card never rendered a name.
+- **Design we kept** (the pitch, then what we built):
+  1. A project can be created by one person. The owner is always in `members` and cannot be removed. Extra people are optional. We did not require a second member, because existing projects are only `[owner]` and a solo account could not create a project otherwise.
+  2. Only the owner changes the roster. The check is `project.owner` equals `req.user._id`.
+  3. The picker is every registered user (`User.find` of `name` and `email`), not "who is logged in right now". There is no session list to query.
+  4. Any project member can edit any task on that board. Assignee does not lock the card. An unassigned card would otherwise be uneditable, and drag-and-drop would fail for everyone except one person.
+  5. The dashboard is view-only on purpose. It does not mount drag, edit, or delete. Clicking a card goes to `/project/:projectId`, which is the existing board URL.
+- **Key Concepts/APIs Used**:
+  - ObjectId ref + `.populate('assignee', 'name email')` and `.populate('members', 'name email')`
+  - One helper, `loadProjectForMember`, used by create, list, update, and delete
+  - Update whitelist (`title`, `description`, `status`, `priority`, `dueDate`, `assignee`). `project` is never copied, so a drag that sends `{ status }` still works
+  - `assignee` of `''` or missing becomes `null`. A non-member id is 400
+  - `GET /api/users` behind `protect`, password excluded with `.select('name email')`
+  - `PUT /api/projects/:id/members` replaces the list, forces the owner to stay, then `Task.updateMany` sets `assignee: null` for anyone removed
+  - `GET /api/tasks/assigned/me` registered **above** `GET /:projectId`
+  - Shared card markup (`TaskCardBody`) so the dashboard never calls `useDraggable`
+- **Change flow**:
+  1. Create project: `ProjectModal` loads `GET /api/users`, sends optional `memberIds`. `resolveMemberIds` drops duplicates, rejects unknown ids, and always includes the owner. Response populates `owner` and `members`.
+  2. Later, only the owner opens Members on the board. `PUT /api/projects/:id/members` saves the new list and unassigns removed people. `Project.jsx` replaces that project in state. `Board` clears those assignees on the open cards without another task GET.
+  3. The task modal's Assignee select is the unique owner + members. Create and edit send `assignee: id || null`. Edit prefills `editingTask.assignee._id` because GET returns a populated object, not a raw id.
+  4. The card renders `task.assignee.name`, or `Unassigned`.
+  5. Dashboard calls `GET /api/tasks/assigned/me` (assignee = logged-in user, project name populated) and renders `TaskCardBody` as a link. The sidebar Dashboard button navigates to `/dashboard`.
+- **Files**:
+  - `backend/utils/projectAccess.js` — membership check, assignee check, member-id list
+  - `backend/controllers/Taskcontroller.js` — 403 unless owner or member; whitelist; `getMyAssignedTasks`
+  - `backend/controllers/projectcontroller.js` — members on create, owner-only update, unassign on remove
+  - `backend/controllers/usercontroller.js`, `backend/routes/userRoutes.js`, `backend/server.js` — `GET /api/users`
+  - `backend/routes/projectsRoutes.js` — `PUT /:id/members`
+  - `backend/routes/taskRoutes.js` — `GET /assigned/me` before `/:projectId`
+  - `frontend/src/components/modals/MemberPicker.jsx`, `MembersModal.jsx`, `ProjectModal.jsx`
+  - `frontend/src/pages/Project.jsx`, `frontend/src/components/Kanban/Board.jsx` — owner-only Members button
+  - `frontend/src/components/modals/Taskmodal.jsx`, `frontend/src/components/Kanban/TaskCard.jsx`
+  - `frontend/src/pages/Dashboard.jsx`, `frontend/src/components/layout/Sidebar.jsx`
+- **⚡ Hard Errors & Traps**:
+  - **Issue/Error**: `GET /api/tasks/assigned/me` would be read as a project id
+  - **Root Cause**: `GET /:projectId` was already registered, so Express treats the next path segment as `:projectId` unless the fixed path is registered first.
+  - **Fix Applied**: Register `GET /assigned/me` above `GET /:projectId`.
+  - **Seen before?**: No.
+  - *Interview Prep Prompt*: Practice the symptom → investigation → root cause → fix narrative out loud.
+  - **Issue/Error**: Saving an assignee of `''` fails the ObjectId cast
+  - **Root Cause**: The form used an empty string for Unassigned. Mongoose only accepts a user id or `null`.
+  - **Fix Applied**: The modal sends `null`. `normalizeAssignee` turns `''`, missing, and `null` into `null`, and rejects an id that is not the owner or a member.
+  - **Seen before?**: No.
+- **Interview Prep**:
+  1. *What is the difference between a member and an assignee?* → Hint: Membership is who may touch the project. Assignee is who the task is for. The dashboard is only "assigned to me". The board is where any member edits.
+  2. *Why check membership on the server if the button is already hidden?* → Hint: Hiding Members or Edit is not a lock. Anyone with a token and a task id could PUT before `loadProjectForMember`.
+  3. *Why unassign tasks in the same request that removes a member?* → Hint: Otherwise they disappear from the roster but still see those cards on the dashboard, and they can no longer open the board.
+  4. *Why not render `TaskCard` on the dashboard?* → Hint: `useDraggable` has to run inside `DragDropProvider`, and the card also renders Edit, Delete, and the status dropdown. Hooks cannot be skipped with an `if`, so the visual body is the shared piece.
+
+### [2026-09-28] - [Columns scroll inside the screen]
+- **What**: A long column no longer stretches the page. The board fills the space under the top bar, and extra cards scroll inside that column. The scrollbar track is hidden. Wheel, trackpad, and touch still scroll. A shorter screen shows about 4 cards; a taller one shows more than 5.
+- **Why**: The column grew with every card, so Done ran off the bottom of the window. The scrollbar that appeared was the thick gray Windows bar beside the cards.
+- **Key Concepts/APIs Used**:
+  - Height chain: `h-dvh` on the shell, `min-h-0` + `overflow-hidden` on `main`, `flex-1 min-h-0` on the column row, `overflow-y-auto` on the card list
+  - `scrollbar-width: none` and `::-webkit-scrollbar { display: none }` (class `scroll-hidden`)
+- **Files**:
+  - `frontend/src/components/layout/Layout.jsx`
+  - `frontend/src/components/Kanban/Board.jsx`
+  - `frontend/src/components/Kanban/Column.jsx`
+  - `frontend/src/components/Kanban/BoardSkeleton.jsx`
+  - `frontend/src/pages/Dashboard.jsx` (the assigned list scrolls on its own, because `main` no longer scrolls the page)
+  - `frontend/src/index.css`
+- **⚡ Hard Errors & Traps**:
+  - **Issue/Error**: After the class change, the Done column was still ~1400px tall and the DOM still had `space-y-2 mb-2 min-h-16`
+  - **Root Cause**: Imports used `components/kanban/...` while the folder on disk is `Kanban`. On Windows those are the same file, but Vite cached them as two module URLs. The lowercase URL kept serving the old transform, so the browser never ran the new column code.
+  - **Fix Applied**: Point `Project.jsx` and `Dashboard.jsx` at `components/Kanban/...`, which is the path git already stores.
+  - **Seen before?**: Not the same as [2026-09-23] missing router imports. That was a name that was never imported. This was two casings of one path, and only one of them updated.
+  - *Interview Prep Prompt*: Practice the symptom → investigation → root cause → fix narrative out loud.
+- **Interview Prep**:
+  1. *Why `min-h-0` on a flex child?* → Hint: Flex items default to `min-height: auto`, so they refuse to shrink below their content and the column grows the page again. `min-h-0` lets `overflow-y-auto` actually scroll.
+  2. *Why hide the scrollbar instead of restyling it?* → Hint: The bar was taking a strip of the column and looked like a separate control. Hiding the chrome keeps the scroll behavior. `scrollbar-width: none` covers Firefox; `::-webkit-scrollbar` covers Chrome and Edge.

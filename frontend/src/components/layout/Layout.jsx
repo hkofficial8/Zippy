@@ -11,7 +11,7 @@ export const Layout = ({
     onSearchChange
 }) => {
     return (
-        <div className="flex h-screen bg-[#F8F9FA] overflow-hidden font-sans">
+        <div className="flex h-dvh bg-[#F8F9FA] overflow-hidden font-sans">
             <Sidebar
                 projects={projects}
                 activeProjectId={activeProjectId}
@@ -20,7 +20,7 @@ export const Layout = ({
             />
             <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
                 <Topbar searchQuery={searchQuery} onSearchChange={onSearchChange} />
-                <main className="flex-1 overflow-y-auto p-6 bg-[#F8F9FA]">
+                <main className="flex-1 min-h-0 overflow-hidden flex flex-col p-6 bg-[#F8F9FA]">
                     {children}
                 </main>
             </div>

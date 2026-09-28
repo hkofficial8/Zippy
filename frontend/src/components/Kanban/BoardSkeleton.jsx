@@ -3,7 +3,7 @@
 export const BoardSkeleton = () => {
     return (
         <div
-            className="flex-1 flex gap-4 overflow-x-auto pb-4 items-start"
+            className="flex-1 min-h-0 flex gap-4 overflow-x-auto items-stretch"
             aria-busy="true"
             aria-live="polite"
         >
