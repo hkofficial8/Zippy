@@ -5,21 +5,40 @@ import { notify } from '../../notify.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { MemberPicker } from './MemberPicker.jsx';
 
-export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
+export const ProjectModal = ({ isOpen, onClose, onProjectCreated, editingProject = null, onProjectUpdated }) => {
     const { user } = useAuth();
     const [name, setName] = useState('');
     const [description, setDescription] = useState('');
     const [users, setUsers] = useState([]);
     const [selectedIds, setSelectedIds] = useState([]);
     const [loading, setLoading] = useState(false);
+    const isEditing = Boolean(editingProject);
+    const ownerId = editingProject?.owner?._id || editingProject?.owner || user?._id;
 
-    // Purpose: load every registered user when the create dialog opens.
-    // Data source: GET /api/users.
-    // Downstream: MemberPicker renders one checkbox per person.
+    // Purpose: prefill the form when editing, and load users for the member checkboxes.
+    // Data source: editingProject from the open board, plus GET /api/users.
+    // Downstream: MemberPicker and the title/description inputs.
     useEffect(() => {
         if (!isOpen) return;
 
-        setSelectedIds([]);
+        if (editingProject) {
+            setName(editingProject.name || '');
+            setDescription(editingProject.description || '');
+            const ids = [];
+            const currentOwnerId = String(editingProject.owner?._id || editingProject.owner || '');
+            for (const member of editingProject.members || []) {
+                const id = String(member._id || member);
+                if (id && id !== currentOwnerId) {
+                    ids.push(id);
+                }
+            }
+            setSelectedIds(ids);
+        } else {
+            setName('');
+            setDescription('');
+            setSelectedIds([]);
+        }
+
         const controller = new AbortController();
 
         const loadUsers = async () => {
@@ -34,15 +53,15 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
 
         loadUsers();
         return () => controller.abort();
-    }, [isOpen]);
+    }, [isOpen, editingProject]);
 
     if (!isOpen) return null;
 
     // Purpose: check or uncheck one extra member. The owner cannot be removed.
-    // Data source: the checkbox click, compared with the logged-in user id.
-    // Downstream: selectedIds is sent as memberIds on POST /projects.
+    // Data source: the checkbox click, compared with the project owner id.
+    // Downstream: selectedIds is sent as memberIds on create or on PUT /projects/:id.
     const toggleMember = (userId) => {
-        if (String(userId) === String(user?._id)) return;
+        if (String(userId) === String(ownerId)) return;
 
         setSelectedIds((prev) => {
             if (prev.includes(userId)) {
@@ -58,6 +77,25 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
 
         setLoading(true);
         try {
+            if (isEditing) {
+                // Purpose: save title, description, and members for the open project.
+                // Data source: this form. The owner stays on the project even if unchecked.
+                // Downstream: onProjectUpdated replaces that project in the sidebar and board.
+                const updatedProject = await fetchWithAuth(`/projects/${editingProject._id}`, {
+                    method: 'PUT',
+                    body: JSON.stringify({
+                        name: name.trim(),
+                        description,
+                        memberIds: selectedIds,
+                    }),
+                });
+
+                notify.success('Project updated');
+                onProjectUpdated?.(updatedProject);
+                onClose();
+                return;
+            }
+
             const newProject = await fetchWithAuth('/projects', {
                 method: 'POST',
                 body: JSON.stringify({
@@ -74,7 +112,7 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
             setSelectedIds([]);
             onClose();
         } catch (err) {
-            notify.error(err.message || 'Could not create project.');
+            notify.error(err.message || (isEditing ? 'Could not update project.' : 'Could not create project.'));
         } finally {
             setLoading(false);
         }
@@ -85,8 +123,12 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
             <div className="bg-white border border-slate-100 rounded-2xl max-w-md w-full p-6 shadow-xl transition-all">
                 <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-100">
                     <div>
-                        <h3 className="text-lg font-bold text-slate-800">New Project Workspace</h3>
-                        <p className="text-xs text-slate-400">Organize your team's tickets into a workspace</p>
+                        <h3 className="text-lg font-bold text-slate-800">
+                            {isEditing ? 'Edit Project' : 'New Project Workspace'}
+                        </h3>
+                        <p className="text-xs text-slate-400">
+                            {isEditing ? 'Update the title, description, or members' : 'Organize your team\'s tickets into a workspace'}
+                        </p>
                     </div>
                     <button
                         type="button"
@@ -126,7 +168,7 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
                         <label className="block text-xs font-semibold text-slate-700 mb-1">Members</label>
                         <MemberPicker
                             users={users}
-                            ownerId={user?._id}
+                            ownerId={ownerId}
                             selectedIds={selectedIds}
                             onToggle={toggleMember}
                             disabled={loading}
@@ -147,7 +189,9 @@ export const ProjectModal = ({ isOpen, onClose, onProjectCreated }) => {
                             disabled={loading}
                             className="px-4 py-2 text-xs font-semibold text-white bg-purple-600 hover:bg-purple-700 rounded-lg shadow-sm transition-colors disabled:opacity-70"
                         >
-                            {loading ? 'Creating...' : 'Create Project'}
+                            {loading
+                                ? (isEditing ? 'Saving...' : 'Creating...')
+                                : (isEditing ? 'Save changes' : 'Create Project')}
                         </button>
                     </div>
                 </form>

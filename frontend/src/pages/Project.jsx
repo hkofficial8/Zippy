@@ -5,7 +5,6 @@ import { Board } from '../components/Kanban/Board.jsx';
 import { LoadError } from '../components/Kanban/BoardSkeleton.jsx';
 import { TaskModal } from '../components/modals/TaskModal.jsx';
 import { ProjectModal } from '../components/modals/ProjectModal.jsx';
-import { MembersModal } from '../components/modals/MembersModal.jsx';
 import { fetchWithAuth } from '../services/api.js';
 import { notify } from '../notify.js';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -18,7 +17,8 @@ export const Project = () => {
 
     const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
     const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
-    const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
+    // null = create mode. A project object = the same modal prefills and PUTs that project.
+    const [editingProject, setEditingProject] = useState(null);
     const [taskDefaultStatus, setTaskDefaultStatus] = useState('todo');
     // null = create mode. A task object = the modal prefills and PUTs that card.
     const [editingTask, setEditingTask] = useState(null);
@@ -81,7 +81,8 @@ export const Project = () => {
         setUpdatedTask(null);
         setEditingTask(null);
         setIsTaskModalOpen(false);
-        setIsMembersModalOpen(false);
+        setIsProjectModalOpen(false);
+        setEditingProject(null);
         navigate(`/project/${nextProjectId}`);
     };
 
@@ -90,7 +91,8 @@ export const Project = () => {
         setUpdatedTask(null);
         setEditingTask(null);
         setIsTaskModalOpen(false);
-        setIsMembersModalOpen(false);
+        setIsProjectModalOpen(false);
+        setEditingProject(null);
         setProjects((prev) => [...prev, newProject]);
         navigate(`/project/${newProject._id}`);
     };
@@ -103,10 +105,10 @@ export const Project = () => {
         setUpdatedTask(task);
     };
 
-    // Purpose: store the project returned after the owner saves the member list.
-    // Data source: populated project from PUT /api/projects/:id/members.
-    // Downstream: Board sees the new members, and drops assignees who were removed.
-    const handleMembersUpdated = (updatedProject) => {
+    // Purpose: store the project returned after the owner saves the edit form.
+    // Data source: populated project from PUT /api/projects/:id.
+    // Downstream: the board title and assignee dropdown use the new name and members.
+    const handleProjectUpdated = (updatedProject) => {
         setProjects((prev) => prev.map((project) => (
             String(project._id) === String(updatedProject._id) ? updatedProject : project
         )));
@@ -144,7 +146,10 @@ export const Project = () => {
             projects={projects}
             activeProjectId={projectId}
             onSelectProject={handleSelectProject}
-            onOpenCreateProject={() => setIsProjectModalOpen(true)}
+            onOpenCreateProject={() => {
+                setEditingProject(null);
+                setIsProjectModalOpen(true);
+            }}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
         >
@@ -165,7 +170,10 @@ export const Project = () => {
                     updatedTask={updatedTask}
                     onUpdatedTaskConsumed={handleUpdatedTaskConsumed}
                     onEditTask={handleEditTask}
-                    onOpenMembers={() => setIsMembersModalOpen(true)}
+                    onOpenEditProject={() => {
+                        setEditingProject(activeProject);
+                        setIsProjectModalOpen(true);
+                    }}
                 />
             )}
 
@@ -182,15 +190,13 @@ export const Project = () => {
 
             <ProjectModal
                 isOpen={isProjectModalOpen}
-                onClose={() => setIsProjectModalOpen(false)}
+                onClose={() => {
+                    setIsProjectModalOpen(false);
+                    setEditingProject(null);
+                }}
                 onProjectCreated={handleProjectCreated}
-            />
-
-            <MembersModal
-                isOpen={isMembersModalOpen}
-                project={activeProject}
-                onClose={() => setIsMembersModalOpen(false)}
-                onProjectUpdated={handleMembersUpdated}
+                editingProject={editingProject}
+                onProjectUpdated={handleProjectUpdated}
             />
         </Layout>
     );

@@ -79,7 +79,7 @@ export const Board = ({
     updatedTask,
     onUpdatedTaskConsumed,
     onEditTask,
-    onOpenMembers,
+    onOpenEditProject,
 }) => {
     const { user } = useAuth();
     const [tasks, setTasks] = useState([]);
@@ -473,10 +473,10 @@ export const Board = ({
                     {isOwner && (
                         <button
                             type="button"
-                            onClick={onOpenMembers}
+                            onClick={onOpenEditProject}
                             className="px-3 py-1.5 bg-white border border-slate-200 rounded-md text-xs font-medium text-slate-700 hover:border-slate-300 hover:bg-slate-50 transition-colors"
                         >
-                            Members
+                            Edit
                         </button>
                     )}
                     <FilterDropdown

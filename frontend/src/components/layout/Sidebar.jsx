@@ -11,7 +11,6 @@ import {
     RiArrowRightSLine,
     RiQuestionLine,
     RiFlashlightLine,
-    RiMoreLine,
 } from 'react-icons/ri';
 
 export const Sidebar = ({
@@ -105,10 +104,10 @@ export const Sidebar = ({
                                 projects.map((proj) => {
                                     const isActive = proj._id === activeProjectId;
                                     return (
-                                        <li key={proj._id} className="group/proj flex items-center gap-1">
+                                        <li key={proj._id}>
                                             <button
                                                 onClick={() => onSelectProject(proj._id)}
-                                                className={`flex-1 text-left px-3 py-2 rounded-md text-sm transition-colors flex items-center gap-2 ${
+                                                className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors flex items-center gap-2 ${
                                                     isActive
                                                         ? 'bg-[#F4F1FF] font-medium text-slate-900'
                                                         : 'font-medium text-slate-500 hover:bg-[#F2F3F8] hover:text-slate-800'
@@ -118,15 +117,7 @@ export const Sidebar = ({
                                                 <span className={isActive ? 'text-slate-700' : 'text-slate-400'}>
                                                     <RiFolder3Line size={15} />
                                                 </span>
-                                                <span className="truncate">{proj.name}</span>
-                                            </button>
-                                            {/* Three-dot menu for project */}
-                                            <button 
-                                            type="button" 
-                                            onDelete={() => onDeleteProject(proj._id)}
-                                            onEdit={() => onEditProject(proj._id)}
-                                            className="opacity-0 group-hover/proj:opacity-100 text-slate-400 hover:text-slate-700 pr-1 transition-all">
-                                                <RiMoreLine size={15} />
+                                                <span className="truncate min-w-0">{proj.name}</span>
                                             </button>
                                         </li>
                                     );

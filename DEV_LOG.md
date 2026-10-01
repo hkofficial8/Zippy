@@ -199,3 +199,33 @@ Not the same root cause as [2026-09-20 01:46] Board Task Leak on Project Change.
 - **Interview Prep**:
   1. *Why `min-h-0` on a flex child?* → Hint: Flex items default to `min-height: auto`, so they refuse to shrink below their content and the column grows the page again. `min-h-0` lets `overflow-y-auto` actually scroll.
   2. *Why hide the scrollbar instead of restyling it?* → Hint: The bar was taking a strip of the column and looked like a separate control. Hiding the chrome keeps the scroll behavior. `scrollbar-width: none` covers Firefox; `::-webkit-scrollbar` covers Chrome and Edge.
+
+### [2026-09-28] - [Edit an existing project]
+- **What**: The owner can edit a project after it exists. The same create dialog opens as "Edit Project", prefilled with the title, description, and current members. Saving updates all three. The owner checkbox stays locked. Removing a person still unassigns their tasks on that project. Sidebar follow-up: the unused three-dot icon next to each project is gone, and the selected project's background covers the full row. Login and register now use the same light TaskBoard theme as the board.
+- **Why**: `ProjectModal` only POSTed a new project. Adding people later was a separate Members button, and there was no way to change the project title or description. The board looked like it had no edit-project action.
+- **what code changes in what file we did**:
+  - `backend/controllers/projectcontroller.js` — `updateProject` on `PUT /api/projects/:id`. Owner only. Writes `name`, `description`, and `memberIds`. Shared `applyMemberList` with the older members route so a removed person is unassigned in the same save.
+  - `backend/routes/projectsRoutes.js` — `PUT /:id` next to `PUT /:id/members`.
+  - `frontend/src/components/modals/ProjectModal.jsx` — `editingProject` switches the form from create to edit. Edit sends the PUT. Create is unchanged.
+  - `frontend/src/pages/Project.jsx` — stores `editingProject`, replaces that project in state from the response.
+  - `frontend/src/components/Kanban/Board.jsx` — the owner button is now **Edit** and opens that dialog.
+  - Removed `frontend/src/components/modals/MembersModal.jsx`. Member changes live in the edit form, so there are not two dialogs for the same list.
+  - `frontend/src/components/layout/Sidebar.jsx` — removed the three-dot button beside each project. It did not open a menu (`onDelete` / `onEdit` were ignored by React). The selected row now uses `w-full`, so the highlight covers the whole row instead of shrinking to the project name.
+  - `frontend/src/pages/Login.jsx`, `frontend/src/pages/Register.jsx`, `frontend/src/App.jsx` — auth screens were still the dark slate page with blue buttons. They now use the light `#F8F9FA` page, a white card, slate text, and the purple TaskBoard button. The shell uses `my-auto` inside `min-h-dvh` so a short window scrolls instead of clipping the form.
+- **Key Concepts/APIs Used**:
+  - One modal, two modes (same pattern as the task modal's `editingTask`)
+  - Owner check on the server, not only a hidden button
+  - `Task.updateMany` when a member is removed
+- **Interview Prep**:
+  1. *Why not a second modal just for edit?* → Hint: The fields are the same as create. A prop decides POST vs PUT, the way `editingTask` already does for tickets.
+  2. *Why can only the owner rename the project?* → Hint: Members can already edit tasks. Changing the workspace name and who is on it is the owner's job, same rule as the member list.
+  3. *What happens to a task when its person is unchecked?* → Hint: `applyMemberList` saves the new members, then sets `assignee` to null on that project's tasks for anyone who left. They drop off the dashboard because the dashboard is "assigned to me".
+
+### [2026-10-01] - /error - Other tab showed the wrong user
+1. **Problem / Symptoms**: Logging in as a second user in the same Chrome made the first tab show that person's projects. Incognito stayed correct. A reload of the first tab then hid the projects that user was never added to.
+2. **Root Cause**: `token` and `jira_user` live in `localStorage`, so every tab of one Chrome profile shares one login. `AuthContext` read `jira_user` only at startup. The other tab kept the first user's project list and task list in React state. The next API call already sent the new token, so the screen and the request were two different people.
+3. **Applied Fix**: `AuthContext` listens for the browser `storage` event on `token` and `jira_user`. The other tab reloads once. It reads `jira_user` again and fetches projects for whoever is logged in now. The tab you clicked Login or Logout in does not reload, because `storage` does not fire there.
+4. **Alternatives considered**: `sessionStorage` would let two tabs be two users, and a normal second tab would start logged out. Updating React state without a reload can miss a list that lives outside that update. A socket or React Query does the same job with more machinery.
+5. **Lesson learned**: One Chrome profile is one account. Incognito, or another Chrome profile, is how you look at two users at once. After you switch accounts, the other tab must not keep the previous person's screen.
+6. **Repeat check**: Same family as [2026-09-20] Board Task Leak on Project Change: old client data painted for a new context. That one was an in-flight task GET after a project switch. This one is the shared login, not a task request.
+   - *Interview Prep Prompt*: Practice the symptom → investigation → root cause → fix narrative out loud.

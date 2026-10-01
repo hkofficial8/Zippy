@@ -1,4 +1,5 @@
 import { useState, useContext } from 'react';
+import { RiFlashlightLine } from 'react-icons/ri';
 import { AuthContext } from '../context/AuthContext.jsx';
 
 export default function Register({ onViewChange }) {
@@ -26,22 +27,29 @@ export default function Register({ onViewChange }) {
     };
 
     return (
-        <div className="w-full max-w-md p-8 bg-slate-800 rounded-xl border border-slate-700 shadow-2xl">
+        <div className="w-full max-w-md p-8 bg-white rounded-xl border border-slate-200/70 shadow-sm">
+            <div className="flex items-center justify-center gap-2.5 mb-6">
+                <div className="w-7 h-7 bg-purple-600 rounded-md flex items-center justify-center text-white">
+                    <RiFlashlightLine size={15} />
+                </div>
+                <span className="font-bold text-[15px] text-slate-800 tracking-tight">TaskBoard</span>
+            </div>
+
             <div className="mb-8 text-center">
-                <h2 className="text-3xl font-bold tracking-tight text-white">Get Started</h2>
-                <p className="text-sm text-slate-400 mt-2">Create your account to start managing workflows</p>
+                <h2 className="text-2xl font-bold tracking-tight text-slate-800">Create an account</h2>
+                <p className="text-sm text-slate-500 mt-2">Start a workspace on TaskBoard</p>
             </div>
 
             {error && (
-                <div className="p-3 mb-4 text-sm text-red-400 bg-red-950/50 border border-red-800 rounded-lg">
+                <div className="p-3 mb-4 text-sm text-red-600 bg-red-50 border border-red-200 rounded-lg">
                     {error}
                 </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
                 <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                        Full Name
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Full name
                     </label>
                     <input
                         type="text"
@@ -49,14 +57,14 @@ export default function Register({ onViewChange }) {
                         required
                         value={formData.name}
                         onChange={handleChange}
-                        className="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
-                        placeholder="John Doe"
+                        className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all"
+                        placeholder="Your name"
                     />
                 </div>
 
                 <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                        Email Address
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                        Email
                     </label>
                     <input
                         type="email"
@@ -64,13 +72,13 @@ export default function Register({ onViewChange }) {
                         required
                         value={formData.email}
                         onChange={handleChange}
-                        className="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
+                        className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all"
                         placeholder="name@company.com"
                     />
                 </div>
 
                 <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">
+                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                         Password
                     </label>
                     <input
@@ -79,7 +87,7 @@ export default function Register({ onViewChange }) {
                         required
                         value={formData.password}
                         onChange={handleChange}
-                        className="w-full px-4 py-2.5 bg-slate-900 border border-slate-700 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-colors"
+                        className="w-full px-3.5 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-all"
                         placeholder="Min 6 characters"
                     />
                 </div>
@@ -87,19 +95,20 @@ export default function Register({ onViewChange }) {
                 <button
                     type="submit"
                     disabled={loading}
-                    className="w-full py-3 px-4 bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800 text-white font-medium rounded-lg transition-colors shadow-lg shadow-blue-600/20 cursor-pointer"
+                    className="w-full py-2.5 px-4 bg-purple-600 hover:bg-purple-700 disabled:opacity-70 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
                 >
-                    {loading ? 'Creating account...' : 'Create Account'}
+                    {loading ? 'Creating account...' : 'Create account'}
                 </button>
             </form>
 
-            <p className="mt-6 text-center text-sm text-slate-400">
+            <p className="mt-6 text-center text-sm text-slate-500">
                 Already have an account?{' '}
                 <button
+                    type="button"
                     onClick={() => onViewChange('login')}
-                    className="text-blue-400 hover:underline font-medium cursor-pointer"
+                    className="text-purple-600 hover:text-purple-700 font-semibold cursor-pointer"
                 >
-                    Sign In
+                    Sign in
                 </button>
             </p>
         </div>

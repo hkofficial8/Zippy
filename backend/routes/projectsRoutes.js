@@ -1,5 +1,5 @@
 import express from 'express';
-import { createProject, getProjects, updateProjectMembers } from '../controllers/projectcontroller.js';
+import { createProject, getProjects, updateProject, updateProjectMembers } from '../controllers/projectcontroller.js';
 import { protect } from '../middleware/authmiddleware.js';
 
 const router = express.Router();
@@ -9,5 +9,6 @@ router.route('/')
     .get(protect, getProjects);
 
 router.put('/:id/members', protect, updateProjectMembers);
+router.put('/:id', protect, updateProject);
 
 export default router;

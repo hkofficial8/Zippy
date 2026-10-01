@@ -15,6 +15,20 @@ export const AuthProvider = ({ children }) => {
         }
         setLoading(false);
 
+        // Purpose: drop this tab's screen when another tab logs in or out.
+        // Data source: the window "storage" event for localStorage keys "token" and "jira_user".
+        // The browser fires that event only in the other tabs, not in the tab that wrote the value.
+        // Downstream: a reload. Startup above reads jira_user again, then Dashboard and Project fetch for that account.
+        let reloading = false;
+        const onStorage = (event) => {
+            if (event.key !== 'token' && event.key !== 'jira_user') return;
+            if (reloading) return;
+            reloading = true;
+            window.location.reload();
+        };
+
+        window.addEventListener('storage', onStorage);
+        return () => window.removeEventListener('storage', onStorage);
     }, []);
 
     const login = async (Credentials) => {

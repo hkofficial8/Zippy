@@ -22,12 +22,14 @@ function AppContent() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
-      {currentView === 'login' ? (
-        <Login onViewChange={setCurrentView} />
-      ) : (
-        <Register onViewChange={setCurrentView} />
-      )}
+    <div className="min-h-dvh bg-[#F8F9FA] flex justify-center px-4 font-sans">
+      <div className="w-full max-w-md my-auto py-8">
+        {currentView === 'login' ? (
+          <Login onViewChange={setCurrentView} />
+        ) : (
+          <Register onViewChange={setCurrentView} />
+        )}
+      </div>
     </div>
   );
 }
