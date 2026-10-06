@@ -1,5 +1,5 @@
 import { useState, useContext } from 'react';
-import { RiEyeLine, RiEyeOffLine, RiFlashlightLine } from 'react-icons/ri';
+import { RiEyeLine, RiEyeOffLine } from 'react-icons/ri';
 import { AuthContext } from '../context/AuthContext.jsx';
 
 export default function Register({ onViewChange }) {
@@ -29,16 +29,13 @@ export default function Register({ onViewChange }) {
 
     return (
         <div className="w-full max-w-md p-8 bg-white rounded-xl border border-slate-200/70 shadow-sm">
-            <div className="flex items-center justify-center gap-2.5 mb-6">
-                <div className="w-7 h-7 bg-purple-600 rounded-md flex items-center justify-center text-white">
-                    <RiFlashlightLine size={15} />
-                </div>
-                <span className="font-bold text-[15px] text-slate-800 tracking-tight">TaskBoard</span>
+            <div className="flex justify-center mb-6">
+                <span className="font-bold text-[15px] text-purple-600 tracking-tight">Zippy</span>
             </div>
 
             <div className="mb-8 text-center">
                 <h2 className="text-2xl font-bold tracking-tight text-slate-800">Create an account</h2>
-                <p className="text-sm text-slate-500 mt-2">Start a workspace on TaskBoard</p>
+                <p className="text-sm text-slate-500 mt-2">Start a workspace on Zippy</p>
             </div>
 
             {error && (

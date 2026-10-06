@@ -8,7 +8,6 @@ import {
     RiArrowDownSLine,
     RiArrowRightSLine,
     RiQuestionLine,
-    RiFlashlightLine,
 } from 'react-icons/ri';
 
 export const Sidebar = ({
@@ -18,6 +17,7 @@ export const Sidebar = ({
     onOpenCreateProject
 }) => {
     const [isProjectsOpen, setIsProjectsOpen] = useState(true);
+    const [isContactOpen, setIsContactOpen] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
     const onDashboard = location.pathname === '/dashboard';
@@ -27,15 +27,13 @@ export const Sidebar = ({
     ];
 
     return (
+        <>
         <aside className="w-60 bg-[#F8F9FA] border-r border-slate-200/70 h-screen flex flex-col justify-between py-5 px-3 flex-shrink-0">
             <div>
                 {/* Brand Header */}
-                <div className="flex items-center gap-2.5 px-2 py-1 mb-6">
-                    <div className="w-7 h-7 bg-purple-600 rounded-md flex items-center justify-center font-bold text-white">
-                        <RiFlashlightLine size={15} />
-                    </div>
-                    <span className="font-bold text-[15px] text-slate-800 tracking-tight">
-                        TaskBoard
+                <div className="px-3 py-1 mb-6">
+                    <span className="font-bold text-2xl text-purple-600 tracking-tight">
+                        Zippy
                     </span>
                 </div>
 
@@ -69,16 +67,19 @@ export const Sidebar = ({
                       One chrome row: left cluster toggles the list, + stays mounted
                       so collapse never hides the create action.
                     */}
-                    <div className="flex items-center justify-between px-3 h-8 mb-1">
+                    <div className="flex items-center justify-between px-3 py-2 mb-1">
                         <button
                             type="button"
                             onClick={() => setIsProjectsOpen((open) => !open)}
                             aria-expanded={isProjectsOpen}
-                            className="flex items-center gap-1.5 min-w-0 text-slate-500 hover:text-slate-700 transition-colors"
+                            className="flex items-center gap-3 min-w-0 text-sm font-semibold text-slate-800 hover:text-slate-900 transition-colors"
                         >
-                            {isProjectsOpen ? <RiArrowDownSLine size={14} /> : <RiArrowRightSLine size={14} />}
-                            <span className="text-[11px] font-medium uppercase tracking-wider">
+                            <span className="text-slate-700">
+                                <RiFolder3Line size={17} />
+                            </span>
+                            <span className="flex items-center gap-1">
                                 Projects
+                                {isProjectsOpen ? <RiArrowDownSLine size={16} /> : <RiArrowRightSLine size={16} />}
                             </span>
                         </button>
 
@@ -126,11 +127,53 @@ export const Sidebar = ({
 
             {/* Footer */}
             <div className="pt-4 border-t border-slate-200/70 flex items-center gap-2 px-1">
-                <button className="flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-slate-800 py-2 px-3 rounded-md hover:bg-slate-200/40 transition-colors">
+                <button
+                    type="button"
+                    onClick={() => setIsContactOpen(true)}
+                    className="flex items-center gap-2 text-xs font-medium text-slate-500 hover:text-slate-800 py-2 px-3 rounded-md hover:bg-slate-200/40 transition-colors"
+                >
                     <RiQuestionLine size={15} />
-                    Help
+                    Contact
                 </button>
             </div>
         </aside>
+
+        {/*
+          Purpose: show the support email. No API call.
+          Data source: the address written below.
+          Downstream: setIsContactOpen(false) closes it.
+        */}
+        {isContactOpen && (
+            <div
+                className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+                onClick={() => setIsContactOpen(false)}
+            >
+                <div
+                    role="dialog"
+                    aria-labelledby="contact-title"
+                    className="bg-white border border-slate-100 rounded-2xl max-w-md w-full p-6 shadow-xl"
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <div className="flex justify-between items-center mb-5 pb-3 border-b border-slate-100">
+                        <h3 id="contact-title" className="text-lg font-bold text-slate-800">Contact</h3>
+                        <button
+                            type="button"
+                            onClick={() => setIsContactOpen(false)}
+                            className="text-slate-400 hover:text-slate-600 text-sm font-semibold"
+                        >
+                            Close
+                        </button>
+                    </div>
+                    <p className="text-sm text-slate-600">Contact us at this email.</p>
+                    <a
+                        href="mailto:hkofficial@gmail.com"
+                        className="mt-2 inline-block text-sm font-semibold text-purple-600 hover:text-purple-700"
+                    >
+                        hkofficial@gmail.com
+                    </a>
+                </div>
+            </div>
+        )}
+        </>
     );
 };

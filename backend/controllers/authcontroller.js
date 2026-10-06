@@ -241,8 +241,8 @@ export const forgotPassword = async (req, res) => {
                 const resetUrl = `${clientUrl}/reset-password/${rawToken}`;
                 const result = await sendEmail({
                     to: user.email,
-                    subject: 'Reset your TaskBoard password',
-                    html: `<p>We received a request to reset your TaskBoard password.</p><p><a href="${resetUrl}">Reset your password</a></p><p>This link expires in 30 minutes. If you did not ask for this, you can ignore this email.</p><p>${resetUrl}</p>`,
+                    subject: 'Reset your Zippy password',
+                    html: `<p>We received a request to reset your Zippy password.</p><p><a href="${resetUrl}">Reset your password</a></p><p>This link expires in 30 minutes. If you did not ask for this, you can ignore this email.</p><p>${resetUrl}</p>`,
                 });
 
                 // Still return the generic 200. A special error here would mean "this email exists".
