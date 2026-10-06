@@ -10,6 +10,12 @@ const ProjectSchema = new mongoose.Schema({
         type: String,
         trim: true
     },
+    // One of the sidebar swatches. Missing values on older projects read as slate in the client.
+    color: {
+        type: String,
+        enum: ['slate', 'red', 'orange', 'amber', 'green', 'blue', 'purple', 'pink'],
+        default: 'slate'
+    },
     // Role lives on the membership. The same user can own one project and only belong to another.
     members: [{
         user: {

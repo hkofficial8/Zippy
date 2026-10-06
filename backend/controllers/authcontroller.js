@@ -3,6 +3,7 @@ import User from '../models/User.js';
 import bcrypt from 'bcryptjs';
 import { signAccessToken } from '../middleware/authmiddleware.js';
 import { sendEmail } from '../utils/sendEmail.js';
+import { isReservedDemoEmail, resetDemoData } from '../utils/resetDemoData.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -60,6 +61,9 @@ export const registerUser = async (req, res) => {
         if (!isLongEnough(password)) {
             return res.status(400).json({ message: 'Password must be at least 6 characters' });
         }
+        if (isReservedDemoEmail(email)) {
+            return res.status(400).json({ message: 'That email is reserved' });
+        }
 
         const userExist = await findUserByEmail(email);
         if (userExist) {
@@ -79,6 +83,7 @@ export const registerUser = async (req, res) => {
             _id: user.id,
             name: user.name,
             email: user.email,
+            isDemo: false,
             token: signAccessToken(user.id, user.tokenVersion),
         });
     } catch (error) {
@@ -107,6 +112,11 @@ export const login = async (req, res) => {
             return res.status(401).json({ message: 'Invalid credentials' });
         }
 
+        // Same 401 as a bad password. The demo button is the only way into these accounts.
+        if (user.isDemo) {
+            return res.status(401).json({ message: 'Invalid credentials' });
+        }
+
         const isMatch = await bcrypt.compare(password, user.password);
         if (!isMatch) {
             return res.status(401).json({ message: 'Invalid credentials' });
@@ -126,11 +136,35 @@ export const login = async (req, res) => {
             _id: user._id,
             name: user.name,
             email: user.email,
+            isDemo: false,
             token: signAccessToken(user._id, user.tokenVersion),
         });
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: 'Server error' });
+    }
+};
+
+// Purpose: rebuild the shared demo projects, then sign in the demo member.
+// Data source: no request body. resetDemoData reads and writes User, Project, and Task.
+// Downstream: AuthContext.loginDemo stores the token the same way a normal login does.
+export const demoLogin = async (req, res) => {
+    try {
+        const { demoUser } = await resetDemoData();
+
+        res.json({
+            _id: demoUser._id,
+            name: demoUser.name,
+            email: demoUser.email,
+            isDemo: true,
+            token: signAccessToken(demoUser._id, demoUser.tokenVersion),
+        });
+    } catch (error) {
+        if (error.status === 409) {
+            return res.status(409).json({ message: error.message });
+        }
+        console.error(error);
+        res.status(500).json({ message: 'Could not open the demo' });
     }
 };
 
@@ -146,6 +180,9 @@ export const changePassword = async (req, res) => {
         }
         if (!isLongEnough(newPassword)) {
             return res.status(400).json({ message: 'Password must be at least 6 characters' });
+        }
+        if (req.user.isDemo) {
+            return res.status(403).json({ message: 'Demo accounts cannot change password' });
         }
 
         const user = await User.findById(req.user._id).select('+password');
@@ -222,8 +259,9 @@ export const forgotPassword = async (req, res) => {
 
         const user = await findUserByEmail(email);
 
-        // A missing user skips the email and still falls through to the same 200 below.
-        if (user) {
+        // A missing user, and a demo account, skip the email and still fall through to the same 200.
+        // A demo account must not receive a reset link that could set a real password.
+        if (user && !user.isDemo) {
             try {
                 const rawToken = crypto.randomBytes(32).toString('hex');
                 const hashedToken = hashResetToken(rawToken);
@@ -279,7 +317,7 @@ export const resetPassword = async (req, res) => {
             resetPasswordExpires: { $gt: new Date() },
         });
 
-        if (!user) {
+        if (!user || user.isDemo) {
             return res.status(400).json({ message: 'Reset link is invalid or has expired' });
         }
 

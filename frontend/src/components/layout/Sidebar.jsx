@@ -5,10 +5,9 @@ import {
     RiDashboardLine,
     RiFolder3Line,
     RiAddLine,
-    RiArrowDownSLine,
-    RiArrowRightSLine,
     RiQuestionLine,
 } from 'react-icons/ri';
+import { colorTheme } from '../../utils/projectColors.js';
 
 export const Sidebar = ({
     projects = [],
@@ -16,7 +15,6 @@ export const Sidebar = ({
     onSelectProject,
     onOpenCreateProject
 }) => {
-    const [isProjectsOpen, setIsProjectsOpen] = useState(true);
     const [isContactOpen, setIsContactOpen] = useState(false);
     const navigate = useNavigate();
     const location = useLocation();
@@ -28,8 +26,8 @@ export const Sidebar = ({
 
     return (
         <>
-        <aside className="w-60 bg-[#F8F9FA] border-r border-slate-200/70 h-screen flex flex-col justify-between py-5 px-3 flex-shrink-0">
-            <div>
+        <aside className="w-60 bg-[#F8F9FA] border-r border-slate-200/70 h-screen flex flex-col py-5 px-3 flex-shrink-0">
+            <div className="flex-1 min-h-0 flex flex-col">
                 {/* Brand Header */}
                 <div className="px-3 py-1 mb-6">
                     <span className="font-bold text-2xl text-purple-600 tracking-tight">
@@ -61,27 +59,16 @@ export const Sidebar = ({
                 {/* Divider */}
                 <div className="border-t border-slate-200/80 my-3 mx-2" />
 
-                {/* Workspace Project Tree */}
-                <div>
-                    {/*
-                      One chrome row: left cluster toggles the list, + stays mounted
-                      so collapse never hides the create action.
-                    */}
-                    <div className="flex items-center justify-between px-3 py-2 mb-1">
-                        <button
-                            type="button"
-                            onClick={() => setIsProjectsOpen((open) => !open)}
-                            aria-expanded={isProjectsOpen}
-                            className="flex items-center gap-3 min-w-0 text-sm font-semibold text-slate-800 hover:text-slate-900 transition-colors"
-                        >
-                            <span className="text-slate-700">
-                                <RiFolder3Line size={17} />
-                            </span>
-                            <span className="flex items-center gap-1">
-                                Projects
-                                {isProjectsOpen ? <RiArrowDownSLine size={16} /> : <RiArrowRightSLine size={16} />}
-                            </span>
-                        </button>
+                {/*
+                  Purpose: list every project. The row is not a toggle, so the list stays open.
+                  Data source: `projects` from GET /projects, passed in by Layout.
+                  Downstream: onSelectProject(id) navigates to that board.
+                */}
+                <div className="flex flex-col flex-1 min-h-0">
+                    <div className="flex items-center justify-between px-3 pt-2 pb-1.5 shrink-0">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                            Projects
+                        </span>
 
                         <button
                             type="button"
@@ -93,40 +80,38 @@ export const Sidebar = ({
                         </button>
                     </div>
 
-                    {isProjectsOpen && (
-                        <ul className="space-y-0.5">
-                            {projects.length === 0 ? (
-                                <li className="text-xs text-slate-400 px-3 py-1.5">No active projects</li>
-                            ) : (
-                                projects.map((proj) => {
-                                    const isActive = proj._id === activeProjectId;
-                                    return (
-                                        <li key={proj._id}>
-                                            <button
-                                                onClick={() => onSelectProject(proj._id)}
-                                                className={`w-full text-left px-3 py-2 rounded-md text-sm transition-colors flex items-center gap-2 ${
-                                                    isActive
-                                                        ? 'bg-[#F4F1FF] font-medium text-slate-900'
-                                                        : 'font-medium text-slate-500 hover:bg-[#F2F3F8] hover:text-slate-800'
-                                                }`}
-                                            >
-                                                {/* Icon inherits row hierarchy — no purple link color */}
-                                                <span className={isActive ? 'text-slate-700' : 'text-slate-400'}>
-                                                    <RiFolder3Line size={15} />
-                                                </span>
-                                                <span className="truncate min-w-0">{proj.name}</span>
-                                            </button>
-                                        </li>
-                                    );
-                                })
-                            )}
-                        </ul>
-                    )}
+                    <ul className="space-y-0.5 overflow-y-auto min-h-0 pl-2">
+                        {projects.length === 0 ? (
+                            <li className="text-xs text-slate-400 pl-3 py-1.5">No active projects</li>
+                        ) : (
+                            projects.map((proj) => {
+                                const isActive = String(proj._id) === String(activeProjectId);
+                                const theme = colorTheme(proj.color);
+                                return (
+                                    <li key={proj._id}>
+                                        <button
+                                            onClick={() => onSelectProject(proj._id)}
+                                            className={`w-full text-left pl-3 pr-3 py-1.5 rounded-md text-xs transition-colors flex items-center gap-2 ${
+                                                isActive
+                                                    ? `${theme.active} font-medium text-slate-900`
+                                                    : `font-medium text-slate-500 ${theme.hover} hover:text-slate-800`
+                                            }`}
+                                        >
+                                            <span className={theme.icon}>
+                                                <RiFolder3Line size={13} />
+                                            </span>
+                                            <span className="truncate min-w-0">{proj.name}</span>
+                                        </button>
+                                    </li>
+                                );
+                            })
+                        )}
+                    </ul>
                 </div>
             </div>
 
-            {/* Footer */}
-            <div className="pt-4 border-t border-slate-200/70 flex items-center gap-2 px-1">
+            {/* Footer stays pinned while the project list above scrolls */}
+            <div className="pt-4 border-t border-slate-200/70 flex items-center gap-2 px-1 shrink-0">
                 <button
                     type="button"
                     onClick={() => setIsContactOpen(true)}

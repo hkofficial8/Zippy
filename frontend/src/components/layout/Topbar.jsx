@@ -56,14 +56,16 @@ export const Topbar = ({ searchQuery, onSearchChange }) => {
                                 <p className="text-xs font-semibold text-slate-700 truncate">{user?.name || 'User'}</p>
                                 <p className="text-[11px] text-slate-400 truncate">{user?.email || ''}</p>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => { setProfileOpen(false); setPasswordOpen(true); }}
-                                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
-                            >
-                                <RiLockPasswordLine size={14} />
-                                Change password
-                            </button>
+                            {!user?.isDemo && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setProfileOpen(false); setPasswordOpen(true); }}
+                                    className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
+                                >
+                                    <RiLockPasswordLine size={14} />
+                                    Change password
+                                </button>
+                            )}
                             <button
                                 type="button"
                                 onClick={() => { setProfileOpen(false); logout(); }}

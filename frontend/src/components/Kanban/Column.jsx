@@ -1,10 +1,9 @@
 // src/components/kanban/Column.jsx
 import React from 'react';
-import { RiMoreLine, RiAddLine } from 'react-icons/ri';
 import { useDroppable } from '@dnd-kit/react';
 import { TaskCard } from './TaskCard.jsx';
 
-export const Column = ({ title, status, tasks = [], onStatusChange, onDeleteTask, onQuickAdd, onEditTask }) => {
+export const Column = ({ title, status, tasks = [], onStatusChange, onDeleteTask, onEditTask }) => {
     const columnTasks = tasks.filter((task) => task.status === status);
 
     // Column id === Task.status so onDragEnd can persist without a lookup table.
@@ -57,29 +56,14 @@ export const Column = ({ title, status, tasks = [], onStatusChange, onDeleteTask
             }`}
         >
             {/* Column Header — stays put while the cards below scroll */}
-            <div className="flex items-center justify-between mb-3 px-1 shrink-0">
-                <div className="flex items-center gap-2">
-                    <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${style.badge}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`}></span>
-                        {title}
-                    </span>
-                    <span className="text-xs font-bold text-slate-400">
-                        {columnTasks.length}
-                    </span>
-                </div>
-
-                <div className="flex items-center gap-1">
-                    <button
-                        onClick={() => onQuickAdd(status)}
-                        className="text-slate-400 hover:text-slate-700 transition-colors p-1 rounded-md"
-                        title="Add task"
-                    >
-                        <RiAddLine size={15} />
-                    </button>
-                    <button className="text-slate-400 hover:text-slate-600 transition-colors p-1 rounded-md">
-                        <RiMoreLine size={15} />
-                    </button>
-                </div>
+            <div className="flex items-center gap-2 mb-3 px-1 shrink-0">
+                <span className={`inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-full ${style.badge}`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${style.dot}`}></span>
+                    {title}
+                </span>
+                <span className="text-xs font-bold text-slate-400">
+                    {columnTasks.length}
+                </span>
             </div>
 
             {/* Purpose: keep this column inside the screen and scroll the extra cards.

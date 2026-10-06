@@ -33,6 +33,12 @@ const UserSchema = new mongoose.Schema({
     resetPasswordExpires: {
         type: Date,
         select: false
+    },
+    // True only for the shared demo member and the demo owner. Login and password
+    // routes reject these accounts. A normal signup stays false.
+    isDemo: {
+        type: Boolean,
+        default: false
     }
 }, { timestamps: true });
 

@@ -1,6 +1,6 @@
 // Purpose: prefix for the auth routes. Same origin as fetchWithAuth, then /api/auth.
 // Data source: VITE_API_URL from frontend/.env locally, or the Vercel env in a production build.
-// Downstream: register, login, changePassword, logout, forgotPassword, and resetPassword.
+// Downstream: register, login, demoLogin, changePassword, logout, forgotPassword, and resetPassword.
 const API_ORIGIN = import.meta.env.VITE_API_URL;
 if (!API_ORIGIN) {
     console.error("VITE_API_URL is not set");
@@ -9,7 +9,7 @@ const API_URL = `${API_ORIGIN}/api/auth`;
 
 // Purpose: read the JSON body and throw the server's message when the status is not ok.
 // Data source: the fetch Response from an auth route.
-// Downstream: login, register, changePassword, logout, forgotPassword, and resetPassword either return the body or throw.
+// Downstream: login, register, demoLogin, changePassword, logout, forgotPassword, and resetPassword either return the body or throw.
 const readAuthResponse = async (response, fallback) => {
     const data = await response.json();
     if (!response.ok) throw new Error(data.message || fallback);
@@ -39,6 +39,18 @@ export const authService = {
             body: JSON.stringify(credentials),
         });
         return readAuthResponse(response, 'Login failed');
+    },
+
+    // Purpose: sign in as the shared demo member. The server resets the demo projects first.
+    // Data source: no form fields. POST /api/auth/demo.
+    // Downstream: AuthContext.loginDemo stores the token and the profile, including isDemo.
+    demoLogin: async () => {
+        const response = await fetch(`${API_URL}/demo`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({}),
+        });
+        return readAuthResponse(response, 'Could not open the demo');
     },
 
     // Purpose: replace the password and receive a new JWT. Uses fetch, not fetchWithAuth,

@@ -1,6 +1,6 @@
 import express from 'express';
 import rateLimit from 'express-rate-limit';
-import { registerUser, login, changePassword, logout, forgotPassword, resetPassword } from '../controllers/authcontroller.js';
+import { registerUser, login, demoLogin, changePassword, logout, forgotPassword, resetPassword } from '../controllers/authcontroller.js';
 import { protect } from '../middleware/authmiddleware.js';
 
 const router = express.Router();
@@ -21,8 +21,24 @@ const forgotPasswordLimiter = rateLimit({
     },
 });
 
+// Purpose: cap how often one IP can open the shared demo.
+// Data source: the request IP, counted in memory by express-rate-limit. The count dies when this process restarts.
+// Downstream: demoLogin. A busy shared network can hit this; that is the tradeoff of an in-memory limit.
+const demoLoginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (req, res) => {
+        res.status(429).json({
+            message: 'Too many demo requests. Try again in 15 minutes.',
+        });
+    },
+});
+
 router.post('/register', registerUser);
 router.post('/login', login);
+router.post('/demo', demoLoginLimiter, demoLogin);
 router.post('/change-password', protect, changePassword);
 router.post('/logout', protect, logout);
 router.post('/forgot-password', forgotPasswordLimiter, forgotPassword);

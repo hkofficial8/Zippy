@@ -8,7 +8,7 @@ export const useAuth = () => useContext(AuthContext);
 // Data source: the login, register, or change-password JSON body.
 // Downstream: setUser, plus the storage event that reloads other tabs.
 const persistSession = (data, setUser) => {
-    const profile = { _id: data._id, name: data.name, email: data.email };
+    const profile = { _id: data._id, name: data.name, email: data.email, isDemo: Boolean(data.isDemo) };
     localStorage.setItem('token', data.token);
     localStorage.setItem('jira_user', JSON.stringify(profile));
     setUser(profile);
@@ -23,7 +23,7 @@ export const AuthProvider = ({ children }) => {
         if (storedUser) {
             try {
                 const parsed = JSON.parse(storedUser);
-                const profile = { _id: parsed._id, name: parsed.name, email: parsed.email };
+                const profile = { _id: parsed._id, name: parsed.name, email: parsed.email, isDemo: Boolean(parsed.isDemo) };
                 // Older sessions stored the JWT inside this JSON. Drop that copy on startup.
                 if (parsed.token) {
                     localStorage.setItem('jira_user', JSON.stringify(profile));
@@ -70,6 +70,15 @@ export const AuthProvider = ({ children }) => {
         return data;
     };
 
+    // Purpose: open the shared demo and keep that profile in memory.
+    // Data source: POST /api/auth/demo. The body has no email or password.
+    // Downstream: persistSession. App.jsx renders the dashboard once user is set.
+    const loginDemo = async () => {
+        const data = await authService.demoLogin();
+        persistSession(data, setUser);
+        return data;
+    };
+
     // Purpose: replace the password and stay signed in with the new token.
     // Data source: the change-password modal. The current JWT is read from localStorage.
     // Downstream: persistSession writes the new token. Other tabs reload from the storage event.
@@ -99,7 +108,7 @@ export const AuthProvider = ({ children }) => {
     };
 
     return (
-        <AuthContext.Provider value={{ user, loading, login, register, logout, changePassword }}>
+        <AuthContext.Provider value={{ user, loading, login, register, loginDemo, logout, changePassword }}>
             {!loading && children}
         </AuthContext.Provider>
     )

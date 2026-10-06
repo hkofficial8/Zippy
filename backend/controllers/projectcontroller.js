@@ -3,6 +3,17 @@ import Project from '../models/Project.js';
 import Task from '../models/Task.js';
 import User from '../models/User.js';
 
+const PROJECT_COLORS = ['slate', 'red', 'orange', 'amber', 'green', 'blue', 'purple', 'pink'];
+
+// Purpose: accept only a known swatch, and treat a missing color as slate.
+// Data source: the color field on the create or update body.
+// Downstream: Project.color, which the sidebar uses for the folder and the row tint.
+const colorFromBody = (value) => {
+    if (value === undefined || value === null || value === '') return 'slate';
+    if (typeof value !== 'string' || !PROJECT_COLORS.includes(value)) return null;
+    return value;
+};
+
 // Purpose: send the project with member names, not raw user ids.
 // Data source: the project document just saved.
 // Downstream: the sidebar, board header, and members modal replace that project in state.
@@ -12,15 +23,20 @@ const sendPopulatedProject = async (project, res, status = 200) => {
 };
 
 // Purpose: create a project whose only member is the logged-in user, as owner.
-// Data source: req.body name and description. The user id comes from the JWT.
+// Data source: req.body name, description, and color. The user id comes from the JWT.
 // Downstream: the sidebar appends the populated project and opens its board.
 export const createProject = async (req, res) => {
     try {
         const { name, description } = req.body;
+        const color = colorFromBody(req.body.color);
+        if (!color) {
+            return res.status(400).json({ message: 'Invalid color' });
+        }
 
         const project = await Project.create({
             name,
             description,
+            color,
             members: [{ user: req.user._id, role: 'owner' }]
         });
 
@@ -44,9 +60,9 @@ export const getProjects = async (req, res) => {
     }
 };
 
-// Purpose: let the owner change the project title and description.
-// Data source: name and description on the body. The project was loaded by requireRole.
-// Downstream: the board title uses the populated project. Members are not changed here.
+// Purpose: let the owner change the project title, description, and color.
+// Data source: name, description, and color on the body. The project was loaded by requireRole.
+// Downstream: the board title and the sidebar swatch use the populated project. Members are not changed here.
 export const updateProject = async (req, res) => {
     try {
         const project = req.project;
@@ -61,6 +77,14 @@ export const updateProject = async (req, res) => {
 
         if (req.body.description !== undefined) {
             project.description = req.body.description;
+        }
+
+        if (req.body.color !== undefined) {
+            const color = colorFromBody(req.body.color);
+            if (!color) {
+                return res.status(400).json({ message: 'Invalid color' });
+            }
+            project.color = color;
         }
 
         await project.save();

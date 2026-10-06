@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { fetchWithAuth } from '../../services/api.js';
 import { notify } from '../../notify.js';
+import { PROJECT_COLORS } from '../../utils/projectColors.js';
 
 export const ProjectModal = ({
     isOpen,
@@ -12,6 +13,7 @@ export const ProjectModal = ({
 }) => {
     const [name, setName] = useState('');
     const [description, setDescription] = useState('');
+    const [color, setColor] = useState('slate');
     const [loading, setLoading] = useState(false);
     const isEditing = Boolean(editingProject);
 
@@ -24,9 +26,11 @@ export const ProjectModal = ({
         if (editingProject) {
             setName(editingProject.name || '');
             setDescription(editingProject.description || '');
+            setColor(editingProject.color || 'slate');
         } else {
             setName('');
             setDescription('');
+            setColor('slate');
         }
     }, [isOpen, editingProject]);
 
@@ -47,6 +51,7 @@ export const ProjectModal = ({
                     body: JSON.stringify({
                         name: name.trim(),
                         description,
+                        color,
                     }),
                 });
 
@@ -64,6 +69,7 @@ export const ProjectModal = ({
                 body: JSON.stringify({
                     name,
                     description,
+                    color,
                 }),
             });
 
@@ -71,6 +77,7 @@ export const ProjectModal = ({
             onProjectCreated(newProject);
             setName('');
             setDescription('');
+            setColor('slate');
             onClose();
         } catch (err) {
             notify.error(err.message || (isEditing ? 'Could not update project.' : 'Could not create project.'));
@@ -108,7 +115,7 @@ export const ProjectModal = ({
                             {isEditing ? 'Edit Project' : 'New Project Workspace'}
                         </h3>
                         <p className="text-xs text-slate-400">
-                            {isEditing ? 'Update the title or description' : 'Organize your team\'s tickets into a workspace'}
+                            {isEditing ? 'Update the title, description, or color' : 'Organize your team\'s tickets into a workspace'}
                         </p>
                     </div>
                     <button
@@ -132,6 +139,31 @@ export const ProjectModal = ({
                             placeholder="e.g. Design System & UI/UX"
                             className="w-full px-3.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all font-medium"
                         />
+                    </div>
+
+                    <div>
+                        <span className="block text-xs font-semibold text-slate-700 mb-2">Color</span>
+                        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Project color">
+                            {PROJECT_COLORS.map((option) => {
+                                const selected = color === option.id;
+                                return (
+                                    <button
+                                        key={option.id}
+                                        type="button"
+                                        role="radio"
+                                        aria-checked={selected}
+                                        aria-label={option.label}
+                                        title={option.label}
+                                        onClick={() => setColor(option.id)}
+                                        className={`w-6 h-6 rounded-full ${option.swatch} ${
+                                            selected
+                                                ? 'ring-2 ring-offset-2 ring-slate-400'
+                                                : 'hover:scale-110'
+                                        } transition-transform`}
+                                    />
+                                );
+                            })}
+                        </div>
                     </div>
 
                     <div>

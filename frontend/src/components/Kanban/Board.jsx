@@ -1,6 +1,6 @@
 // src/components/kanban/Board.jsx
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { RiFolder3Line, RiArrowDownSLine } from 'react-icons/ri';
+import { RiFolder3Line, RiArrowDownSLine, RiAddLine } from 'react-icons/ri';
 import { DragDropProvider, DragOverlay } from '@dnd-kit/react';
 import { PointerSensor, PointerActivationConstraints } from '@dnd-kit/dom';
 import { Column } from './Column.jsx';
@@ -585,7 +585,6 @@ export const Board = ({
                         onStatusChange={handleStatusChange}
                         onDeleteTask={handleDeleteTask}
                         onEditTask={handleEdit}
-                        onQuickAdd={(s) => onOpenTaskModal(s)}
                     />
                     <Column
                         title="In Progress"
@@ -594,7 +593,6 @@ export const Board = ({
                         onStatusChange={handleStatusChange}
                         onDeleteTask={handleDeleteTask}
                         onEditTask={handleEdit}
-                        onQuickAdd={(s) => onOpenTaskModal(s)}
                     />
                     <Column
                         title="Done"
@@ -603,7 +601,6 @@ export const Board = ({
                         onStatusChange={handleStatusChange}
                         onDeleteTask={handleDeleteTask}
                         onEditTask={handleEdit}
-                        onQuickAdd={(s) => onOpenTaskModal(s)}
                     />
                 </div>
 
@@ -620,14 +617,18 @@ export const Board = ({
 
     return (
         <div className="h-full min-h-0 flex flex-col">
-            <div className="flex items-center justify-between mb-5 shrink-0">
-                <div className="flex items-center gap-2.5">
-                    {/* Same slate as the title so the icon does not read as a leftover link */}
-                    <RiFolder3Line size={20} className="text-slate-800 shrink-0" />
-                    <h2 className="text-xl font-semibold text-slate-800 tracking-tight leading-none">
+            <div className="flex flex-wrap items-center justify-between mb-5 shrink-0 gap-x-6 gap-y-3">
+                <h2 className="inline-flex items-center gap-2.5 min-w-0 max-w-full text-2xl font-semibold tracking-tight text-slate-800 leading-none">
+                    {/*
+                      Purpose: show the open project at heading size, with the folder matched to that text.
+                      Data source: activeProject.name from GET /projects.
+                      Downstream: none. 1em follows this heading, so the icon stays the same height as the name.
+                    */}
+                    <RiFolder3Line aria-hidden="true" className="shrink-0 w-[1em] h-[1em]" />
+                    <span className="min-w-0 max-w-[18rem] sm:max-w-lg truncate">
                         {activeProject.name}
-                    </h2>
-                </div>
+                    </span>
+                </h2>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                     <button
                         type="button"
@@ -673,6 +674,19 @@ export const Board = ({
                             Edit
                         </button>
                     )}
+                    {/*
+                      Purpose: open the create-task modal on Todo. New cards always start there.
+                      Data source: none. The click only calls the parent handler.
+                      Downstream: Project sets defaultStatus to 'todo' and opens TaskModal.
+                    */}
+                    <button
+                        type="button"
+                        onClick={() => onOpenTaskModal('todo')}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white rounded-md text-xs font-semibold shadow-sm transition-colors shrink-0"
+                    >
+                        <RiAddLine size={14} />
+                        Create task
+                    </button>
                 </div>
             </div>
 

@@ -283,3 +283,45 @@ Not the same root cause as [2026-09-20 01:46] Board Task Leak on Project Change.
   - Bcrypt: the new password uses `bcrypt.genSalt(10)` and `bcrypt.hash`, the same two calls as `registerUser`. The stored value is a cost-10 bcrypt hash, not the plaintext.
   - Link origin: the emailed URL started with `process.env.CLIENT_URL` (`http://localhost:5173/reset-password/...`). Localhost is not hardcoded in the controller.
   - Logs: nothing in the server output contained the raw token or the reset URL. The handler never `console.log`s `rawToken` or `resetUrl`. A Resend failure logs `result.error.message` only.
+
+### [2026-10-06] - Try Demo login
+- **What**: Login and signup have a Try Demo button. It signs the visitor into demo@example.com as a member of two seeded projects, and rebuilds those projects on every click. A separate Demo Owner account owns them and cannot sign in.
+- **Why**: A visitor can use the board without creating an account, and the next visitor does not see the previous person's edits.
+- **what code changes in what file we did**
+  - `backend/models/User.js` — `isDemo` boolean, default false
+  - `backend/utils/resetDemoData.js` — find-or-create both accounts, delete projects they own, recreate two projects and their tasks, one reset at a time
+  - `backend/controllers/authcontroller.js` — demo login JWT; block login, password change, and password reset for `isDemo`; reject the two emails on register
+  - `backend/routes/authroute.js` — `POST /api/auth/demo` with the existing in-memory rate limiter (10 per 15 minutes per IP)
+  - `frontend/src/services/authservice.js`, `frontend/src/context/AuthContext.jsx` — call the route and store `isDemo` with the session
+  - `frontend/src/pages/Login.jsx`, `frontend/src/pages/Register.jsx` — Try Demo button and failure toast
+  - `frontend/src/components/layout/Layout.jsx` — demo banner
+  - `frontend/src/components/layout/Topbar.jsx` — hide Change password when `isDemo` is true
+- **Key Concepts/APIs Used**: [JWT issued the same way as login, role stored on `project.members[].role`, idempotent seed, in-memory rate limit, shared mutable demo account]
+- **Interview Prep**:
+  1. *Where is Owner vs Member stored?* → Hint: On each project’s `members` array, not on the User. `requireRole('owner')` blocks rename and delete. Task routes only check that the caller is a member.
+  2. *Why is the demo owner a different user?* → Hint: The visitor must be a member so the existing owner checks hide Edit and return 403 on project delete. The owner account has a random password and `isDemo`, so normal login rejects it.
+  3. *Why reset on every click instead of a fresh database per visitor?* → Hint: One shared account and one seed function. A per-visitor copy would be a second tenancy model. The cost is that two people in the demo at once share the same rows, and the next click replaces them.
+
+### [2026-10-07] - [Sidebar, one Create task, project color]
+- **What**: The project list stays open under a small PROJECTS label. Each project has a folder in one of eight colors. New cards are created from one button on the board, always as Todo. The dashboard can filter assigned tasks by priority.
+- **Why**: The list collapse, three column plus buttons, and a dead three-dot menu were extra controls. A new card always starts in Todo and is moved after that. Color is how you tell projects apart in the sidebar.
+- **what code changes in what file we did**
+  - `frontend/src/components/layout/Sidebar.jsx` — no collapse arrow; PROJECTS is a section label; nested rows; folder uses `project.color`; hover and the open row use a light tint of that color. No left border.
+  - `frontend/src/components/Kanban/Column.jsx` — removed the per-column plus and the three-dot button that had no click handler.
+  - `frontend/src/components/Kanban/Board.jsx` — one solid Create task button on the right of the header. It calls `onOpenTaskModal('todo')`. The title is `text-2xl` and the folder is `1em` of that title.
+  - `frontend/src/pages/Dashboard.jsx` — priority dropdown filters the assigned list already in state.
+  - `frontend/src/components/modals/ProjectModal.jsx` — eight color swatches on create and on edit.
+  - `frontend/src/utils/projectColors.js` — the only color ids and their Tailwind classes.
+  - `backend/models/Project.js` — `color` enum, default `slate`.
+  - `backend/controllers/projectcontroller.js` — create and update accept only those eight ids. A missing color is saved as slate.
+- **Key Concepts/APIs Used**: [enum on the schema, controlled swatch group, client-side filter on an already loaded list, one create path with a fixed default status]
+- **⚡ Hard Errors & Traps**:
+  - **Issue/Error**: `text-decoration: underline` on the project title never showed.
+  - **Root Cause**: `leading-none` makes the line box as tall as the font, so the underline is clipped.
+  - **Fix Applied**: The title no longer uses an underline. The folder size is `1em` of the heading so it stays the same height as the name.
+  - **Seen before?**: No earlier DEV_LOG entry. The clip is the line box, not a missing class.
+  - *Interview Prep Prompt*: Practice the symptom → investigation → root cause → fix narrative out loud.
+- **Interview Prep**:
+  1. *Why one Create task button instead of one on each column?* → Hint: Every new card starts as Todo. The other columns are reached by drag or the status control on the card. Three plus buttons implied you could create a card already in Done.
+  2. *Why filter dashboard priority in the browser instead of `?priority=` on `GET /tasks/assigned/me`?* → Hint: That screen already loaded the assigned list for search. Priority is another check on the same array. The board filter is different: it refetches `GET /tasks/:projectId` because that list is the whole project.
+  3. *Why store `slate` instead of a hex code?* → Hint: The sidebar classes have to be written in source or Tailwind drops them. Eight ids map to those classes. A free hex would need inline styles and would not match the swatches.

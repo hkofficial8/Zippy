@@ -1,13 +1,15 @@
 import { useState, useContext } from 'react';
 import { RiEyeLine, RiEyeOffLine } from 'react-icons/ri';
 import { AuthContext } from '../context/AuthContext.jsx';
+import { notify } from '../notify.js';
 
 export default function Register({ onViewChange }) {
-    const { register } = useContext(AuthContext);
+    const { register, loginDemo } = useContext(AuthContext);
     const [formData, setFormData] = useState({ name: '', email: '', password: '' });
     const [showPassword, setShowPassword] = useState(false);
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const [demoLoading, setDemoLoading] = useState(false);
 
     const handleChange = (e) => {
         setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -26,6 +28,23 @@ export default function Register({ onViewChange }) {
             setLoading(false);
         }
     };
+
+    // Purpose: open the shared demo without creating an account.
+    // Data source: POST /api/auth/demo through loginDemo. No form fields.
+    // Downstream: AuthContext sets the user, and App.jsx switches to the dashboard.
+    const handleDemo = async () => {
+        setError('');
+        setDemoLoading(true);
+        try {
+            await loginDemo();
+        } catch (err) {
+            notify.error(err.message || 'Could not open the demo');
+        } finally {
+            setDemoLoading(false);
+        }
+    };
+
+    const busy = loading || demoLoading;
 
     return (
         <div className="w-full max-w-md p-8 bg-white rounded-xl border border-slate-200/70 shadow-sm">
@@ -105,12 +124,21 @@ export default function Register({ onViewChange }) {
 
                 <button
                     type="submit"
-                    disabled={loading}
+                    disabled={busy}
                     className="w-full py-2.5 px-4 bg-purple-600 hover:bg-purple-700 disabled:opacity-70 text-white text-sm font-semibold rounded-lg shadow-sm transition-colors cursor-pointer"
                 >
                     {loading ? 'Creating account...' : 'Create account'}
                 </button>
             </form>
+
+            <button
+                type="button"
+                onClick={handleDemo}
+                disabled={busy}
+                className="mt-3 w-full py-2.5 px-4 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-70 text-slate-700 text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+            >
+                {demoLoading ? 'Opening demo...' : 'Try Demo'}
+            </button>
 
             <p className="mt-6 text-center text-sm text-slate-500">
                 Already have an account?{' '}
