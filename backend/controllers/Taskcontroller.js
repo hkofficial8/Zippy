@@ -4,6 +4,20 @@ import { loadProjectForMember, normalizeAssignee } from '../utils/projectAccess.
 
 const UPDATABLE_FIELDS = ['title', 'description', 'status', 'priority', 'dueDate', 'assignee'];
 
+// Purpose: tell every open board in this project's room that a task changed.
+// Data source: req.app.get('io'), set in server.js. Payload is the saved task, or { id } on delete.
+// Downstream: useProjectSocket on each client that joined `project:<projectId>`.
+// Called only after the Mongo write has succeeded. This function does not touch the database.
+const emitToProjectRoom = (req, projectId, eventName, payload) => {
+    const io = req.app.get('io');
+    if (!io || !projectId) return;
+    io.to(`project:${String(projectId)}`).emit(eventName, payload);
+};
+
+// Same strings as the Task schema enums. Anything else on the query string is a 400.
+const STATUS_FILTERS = ['todo', 'in-progress', 'done'];
+const PRIORITY_FILTERS = ['low', 'medium', 'high'];
+
 // Purpose: copy only the fields a member is allowed to change on a task.
 // Data source: req.body from PUT /api/tasks/:id. A drag sends { status } only.
 // Downstream: Task.findByIdAndUpdate. project is never copied, so a task cannot move boards.
@@ -55,23 +69,62 @@ export const createTask = async (req, res) => {
 
         await task.populate('assignee', 'name email');
 
+        // toJSON() matches the body POST already returns, so the other board can render the card as-is.
+        emitToProjectRoom(req, task.project, 'task:created', task.toJSON());
+
         res.status(201).json(task);
     } catch (error) {
         res.status(500).json({ message: 'Server error', error: error.message });
     }
 };
 
-// Purpose: return every task on one board, only for a member of that project.
-// Data source: Task collection filtered by project id from the URL.
+// Purpose: return tasks on one board for a member of that project.
+// Data source: Task collection. The project id is the URL param. status, priority, and
+// assignee are optional query params, copied onto the filter only when they were sent.
 // Downstream: Board stores the list and Column splits it by status.
+// One filter object is an AND: MongoDB matches every field that was copied on.
 export const getProjectTasks = async (req, res) => {
     try {
-        const access = await loadProjectForMember(req.params.projectId, req.user._id);
+        const projectId = req.params.projectId;
+        if (typeof projectId !== 'string' || !mongoose.isValidObjectId(projectId)) {
+            return res.status(400).json({ message: 'Invalid project id' });
+        }
+
+        const access = await loadProjectForMember(projectId, req.user._id);
         if (access.error) {
             return res.status(access.error.status).json({ message: access.error.message });
         }
 
-        const tasks = await Task.find({ project: req.params.projectId })
+        // Copy each query value only when it is a plain string.
+        // Task.find must not receive an object: status[$ne]=done becomes the Mongo
+        // operator { $ne: 'done' } if the query parser nests brackets.
+        const filter = { project: projectId };
+
+        if (req.query.status !== undefined) {
+            const status = req.query.status;
+            if (typeof status !== 'string' || !STATUS_FILTERS.includes(status)) {
+                return res.status(400).json({ message: 'Invalid status' });
+            }
+            filter.status = status;
+        }
+
+        if (req.query.priority !== undefined) {
+            const priority = req.query.priority;
+            if (typeof priority !== 'string' || !PRIORITY_FILTERS.includes(priority)) {
+                return res.status(400).json({ message: 'Invalid priority' });
+            }
+            filter.priority = priority;
+        }
+
+        if (req.query.assignee !== undefined) {
+            const assignee = req.query.assignee;
+            if (typeof assignee !== 'string' || !mongoose.isValidObjectId(assignee)) {
+                return res.status(400).json({ message: 'Invalid assignee' });
+            }
+            filter.assignee = assignee;
+        }
+
+        const tasks = await Task.find(filter)
             .populate('assignee', 'name email');
         res.json(tasks);
     } catch (error) {
@@ -114,6 +167,13 @@ export const updateTask = async (req, res) => {
             { new: true, runValidators: true }
         ).populate('assignee', 'name email');
 
+        if (!updated) {
+            return res.status(404).json({ message: 'Task not found' });
+        }
+
+        // The actor's drag already changed their screen. This is what the other browsers apply.
+        emitToProjectRoom(req, updated.project, 'task:updated', updated.toJSON());
+
         res.json(updated);
     } catch (error) {
         res.status(500).json({ message: 'Server error', error: error.message });
@@ -141,6 +201,9 @@ export const deleteTask = async (req, res) => {
         }
 
         await Task.findByIdAndDelete(req.params.id);
+
+        // The id is enough. Listeners remove the card; they do not need the deleted document.
+        emitToProjectRoom(req, existing.project, 'task:deleted', { id: String(existing._id) });
 
         // JSON body (not 204) so fetchWithAuth can always call response.json().
         res.json({ message: 'Task deleted', id: existing._id });

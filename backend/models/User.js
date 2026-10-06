@@ -8,12 +8,30 @@ const UserSchema = new mongoose.Schema({
     email: {
         type: String,
         required: true,
-        unique: true
+        unique: true,
+        lowercase: true,
+        trim: true,
+        match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, 'Enter a valid email address']
     },
     password: {
         type: String,
         required: true,
-        minlength: 6,
+        select: false
+    },
+    // Bumped on logout and password change. JWTs carry this as `tv`; a mismatch is rejected.
+    tokenVersion: {
+        type: Number,
+        default: 0
+    },
+    // SHA-256 hex of the reset-link token. The raw token exists only in the email.
+    // select:false so User.find() cannot return a value that would let someone reset the account.
+    resetPasswordToken: {
+        type: String,
+        select: false
+    },
+    // forgotPassword sets this 30 minutes ahead. resetPassword rejects the link after it.
+    resetPasswordExpires: {
+        type: Date,
         select: false
     }
 }, { timestamps: true });

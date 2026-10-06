@@ -229,3 +229,57 @@ Not the same root cause as [2026-09-20 01:46] Board Task Leak on Project Change.
 5. **Lesson learned**: One Chrome profile is one account. Incognito, or another Chrome profile, is how you look at two users at once. After you switch accounts, the other tab must not keep the previous person's screen.
 6. **Repeat check**: Same family as [2026-09-20] Board Task Leak on Project Change: old client data painted for a new context. That one was an in-flight task GET after a project switch. This one is the shared login, not a task request.
    - *Interview Prep Prompt*: Practice the symptom → investigation → root cause → fix narrative out loud.
+
+### [2026-10-06] - [Filter tasks by query params]
+- **What**: `GET /api/tasks/:projectId` takes optional `status`, `priority`, and `assignee`. The board filters by priority and assignee, with a My Tasks toggle and a Clear filters button. There is no status dropdown. The three columns stay on screen.
+- **Why**: The board was filtering priority in the browser after downloading every task. Query params let MongoDB return only the matching tasks, and every combination is one request. This is filtering (exact field match), not text search.
+- **what code changes in what file we did**:
+  - `backend/controllers/Taskcontroller.js` — `getProjectTasks` checks the project id (`400` if it is not a valid ObjectId), keeps `loadProjectForMember`, then builds `{ project, status?, priority?, assignee? }` and runs `Task.find(filter)`. A field is copied only when that query param was sent, and only when it is a plain string. `status` must be `todo`, `in-progress`, or `done`. `priority` must be `low`, `medium`, or `high`. `assignee` must pass `mongoose.isValidObjectId`.
+  - `frontend/src/components/Kanban/Board.jsx` — filter state is `{ priority: '', assignee: '' }`. Empty means All and is left off the query string. My Tasks sets `assignee` to `user._id` from auth. The Assignee dropdown writes the same field, so the purple highlight is `filters.assignee === user._id`. Clear filters sets both back to `''`. Assignee names come from `activeProject.members[].user` (`name` and `email` are already populated by `GET /projects`). The schema stores `{ user: ObjectId, role }`, not the name.
+- **Key Concepts/APIs Used**: [query-param filtering, conditional Mongo filter (AND), `mongoose.isValidObjectId`, Express query parser, `AbortController`, auth context]
+- **Scope decisions**:
+  - `projectId` stays in the path. That is what the membership check already uses. A non-member still gets 403. A well-formed id for a missing project still gets 404.
+  - No status dropdown on the board. The columns are already Todo, In Progress, and Done. The API still accepts `status` for a later list view.
+  - No search param. The topbar text search still filters the list the server already returned.
+  - No `/tasks/my`, no per-filter routes, no pagination. `page` and `limit` would be `.skip()` and `.limit()` on this same query later.
+  - `GET /tasks/assigned/me` stays. That list is your tasks across every project, for the dashboard. My Tasks on the board is only the open project.
+  - Switching projects remounts the board (`key={projectId}`), so the filters reset. A filter change aborts the previous GET and keeps the current cards up until the new response arrives. A project switch still clears the list first.
+  - A status change (drag or the status control) updates that card locally. Status is not a filter, so the card stays on the board and moves column.
+  - If a member is removed while you are filtering by them, the assignee filter is cleared. Otherwise the dropdown would say All Assignees while the request still sent their id.
+- **Interview Prep**:
+  1. *Why build the filter field by field instead of passing `req.query` to `Task.find`?* → Hint: `req.query` is untrusted. With Express's `extended` parser (the Express 4 default), `?status[$ne]=todo` arrives as `{ status: { $ne: 'todo' } }`, and `Task.find` would run that `$ne`. This app is Express 5, whose default parser is `simple`, so that URL shows up as the key `status[$ne]` and `req.query.status` is undefined. The `typeof === 'string'` check is what keeps an object or array out of `find` if the parser is later set back to `extended`. Enum values and `mongoose.isValidObjectId` are the second gate, for strings that are the wrong shape.
+  2. *Why not `GET /tasks/my`, or one route per filter?* → Hint: Every combination is an equality match on fields the Task schema already has. One `find` with the fields that were sent covers a single filter and every combination, and the membership check runs once. A second route would repeat that check and the same query. `GET /tasks/assigned/me` stays, because the dashboard lists your tasks across every project. My Tasks on the board is `assignee=<current user id>` for the open project only.
+  3. *Why is a filter object an AND? Where would `page` and `limit` go?* → Hint: `{ project, priority: 'high', assignee }` means the task's project, priority, and assignee must all match. An OR would be a `$or` array. `page` and `limit` are not filters. They would be `.skip()` and `.limit()` on the same query after the filter object is built. They are not implemented.
+  4. *Why is there no status dropdown?* → Hint: The columns are already Todo, In Progress, and Done. A status param would empty the other two columns and fight drag-and-drop. The API still accepts `status` (`todo`, `in-progress`, `done`) so a list view can use it later. Priority is `low`, `medium`, `high`. The assignee field on Task is `assignee`.
+  5. *What happens if the user changes filters twice quickly?* → Hint: The load effect depends on `filters.priority` and `filters.assignee`. Each run creates an `AbortController` and the cleanup aborts the previous GET. The aborted response is ignored. Only the latest response is written into `tasks`.
+
+### [2026-10-06] - [Socket.IO live task updates]
+- **What**: Creating, updating, or deleting a task updates every other board open on that same project. The socket does not write to MongoDB.
+- **Why**: The board only changed in the browser that made the REST call. Everyone else had to refresh.
+- **what code changes in what file we did**:
+  - `backend/server.js` — Express is wrapped in `http.createServer`. Socket.IO listens on that server. CORS origin is `CLIENT_URL`. The handshake checks the JWT from `socket.handshake.auth.token`. `project:join` calls `loadProjectForMember` and then `socket.join('project:<projectId>')`. `project:leave` calls `socket.leave`. `app.set('io', io)` so controllers can emit.
+  - `backend/controllers/Taskcontroller.js` — after a successful create, update, or delete, `emitToProjectRoom` sends `task:created`, `task:updated`, or `task:deleted` (`{ id }`) to that project's room.
+  - `frontend/src/hooks/useProjectSocket.js` — one connection per open board, token in the handshake, join on connect, refetch on connect/reconnect, leave and disconnect on cleanup.
+  - `frontend/src/components/Kanban/Board.jsx` — the three events patch `tasks`. Create skips an id that is already in the list. Update replaces that card with the server copy.
+  - `backend/.env` and `backend/.env.example` — `CLIENT_URL` is the Vite origin (`http://localhost:5173`). Packages: `socket.io` on the backend, `socket.io-client` on the frontend.
+- **Key Concepts/APIs Used**: [Socket.IO rooms, JWT handshake middleware, emit-after-write, client dedupe by task id, refetch on reconnect]
+- **Interview Prep**:
+  1. *Why emit from the controller instead of from the browser that dragged the card?* → Answer: The database write is the source of truth. `createTask`, `updateTask`, and `deleteTask` emit only after MongoDB succeeds, so a failed PUT never moves the other board. The browser that dragged still uses `fetchWithAuth`. The socket only tells the room. If the client emitted on drag, the other boards could show a status the server rejected.
+  2. *Why a room per project instead of emitting to every connected socket?* → Answer: Each board emits `project:join` with its project id. The server runs `loadProjectForMember` first, the same check as `GET /api/tasks/:projectId`. Only then does `socket.join('project:<projectId>')`. Controllers emit with `io.to('project:<id>')`, so a socket on another project, or a user who failed the membership check, never hears the event.
+  3. *The creator also receives `task:created`. Why is there no second card?* → Answer: The POST response and the socket event both describe the same saved task, and the creator is in the room because their board already joined. `handleRemoteTaskCreated` returns the existing list when `some()` finds that `_id`, so the card from the POST is not inserted again. `task:updated` replaces that one task with the server copy, so the last event wins. A drag does not merge fields with the incoming payload.
+
+### [2026-10-06] - [Password reset checks]
+- **What**: Ran the forgot/reset checklist against the live API, the email Resend actually delivered, MongoDB, and the reset page.
+- **Why**: Confirm the link is one-time, hashed, expired by the query, and sent from `CLIENT_URL`, and that a missing email gets the same response as a real one.
+- **Checks**:
+  - Happy path: `n0tofficial052023@gmail.com` was not in the users collection, so it was registered first (Resend only delivers to that address). Forgot-password sent a real email. Opening the link, setting a new password, and signing in landed on the dashboard.
+  - One-time use: opening that same link again and submitting a password returned "Reset link is invalid or has expired". The password did not change.
+  - Expiry: `RESET_PASSWORD_MS` was set to 1 minute. The stored `resetPasswordExpires` was about 57 seconds ahead. After waiting, the link returned 400. The constant is back to `30 * 60 * 1000`.
+  - Unknown email: a forgot request for an address that is not registered returned the same status and the same JSON body as the real address (`200`, "If an account exists for that email, a reset link is on its way.").
+  - DB check: the value on the user was the SHA-256 hex of the token in the email link (64 chars). It was not the raw token. After a successful reset those fields were cleared.
+  - Old password: login with the password from before the reset returned 401. Login with the new password returned 200.
+  - Test route: `GET /api/test-email` returned 404.
+  - Hash then query: `resetPassword` runs `hashResetToken` on the URL token, then `findOne({ resetPasswordToken: hashedToken, resetPasswordExpires: { $gt: new Date() } })`. The raw token is not the query value.
+  - Bcrypt: the new password uses `bcrypt.genSalt(10)` and `bcrypt.hash`, the same two calls as `registerUser`. The stored value is a cost-10 bcrypt hash, not the plaintext.
+  - Link origin: the emailed URL started with `process.env.CLIENT_URL` (`http://localhost:5173/reset-password/...`). Localhost is not hardcoded in the controller.
+  - Logs: nothing in the server output contained the raw token or the reset URL. The handler never `console.log`s `rawToken` or `resetUrl`. A Resend failure logs `result.error.message` only.

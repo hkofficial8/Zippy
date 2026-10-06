@@ -5,6 +5,7 @@ import { Board } from '../components/Kanban/Board.jsx';
 import { LoadError } from '../components/Kanban/BoardSkeleton.jsx';
 import { TaskModal } from '../components/modals/TaskModal.jsx';
 import { ProjectModal } from '../components/modals/ProjectModal.jsx';
+import { MembersModal } from '../components/modals/MembersModal.jsx';
 import { fetchWithAuth } from '../services/api.js';
 import { notify } from '../notify.js';
 import { useParams, useNavigate } from 'react-router-dom';
@@ -17,6 +18,7 @@ export const Project = () => {
 
     const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
     const [isProjectModalOpen, setIsProjectModalOpen] = useState(false);
+    const [isMembersModalOpen, setIsMembersModalOpen] = useState(false);
     // null = create mode. A project object = the same modal prefills and PUTs that project.
     const [editingProject, setEditingProject] = useState(null);
     const [taskDefaultStatus, setTaskDefaultStatus] = useState('todo');
@@ -82,6 +84,7 @@ export const Project = () => {
         setEditingTask(null);
         setIsTaskModalOpen(false);
         setIsProjectModalOpen(false);
+        setIsMembersModalOpen(false);
         setEditingProject(null);
         navigate(`/project/${nextProjectId}`);
     };
@@ -122,24 +125,32 @@ export const Project = () => {
         setUpdatedTask(null);
     }, []);
 
-    // Purpose: one option per person on this project, owner included once.
-    // Data source: activeProject.owner and activeProject.members from GET /projects.
+    // Purpose: one assignee option per person on this project.
+    // Data source: activeProject.members[].user from GET /projects. Owner and member are both included.
     // Downstream: TaskModal assignee select uses this list.
     const assigneeOptions = [];
     const seenPeople = {};
-    const addPerson = (person) => {
-        if (!person || !person.name || !person._id) return;
-        const id = String(person._id);
-        if (seenPeople[id]) return;
-        seenPeople[id] = true;
-        assigneeOptions.push({ _id: id, name: person.name });
-    };
     if (activeProject) {
-        addPerson(activeProject.owner);
         for (const member of activeProject.members || []) {
-            addPerson(member);
+            const person = member.user;
+            if (!person || !person.name || !person._id) continue;
+            const id = String(person._id);
+            if (seenPeople[id]) continue;
+            seenPeople[id] = true;
+            assigneeOptions.push({ _id: id, name: person.name });
         }
     }
+
+    // Purpose: drop a deleted project from the sidebar and leave its board.
+    // Data source: the id returned after DELETE /projects/:id.
+    // Downstream: navigate to the dashboard. Other projects stay in the list.
+    const handleProjectDeleted = (deletedId) => {
+        setIsProjectModalOpen(false);
+        setIsMembersModalOpen(false);
+        setEditingProject(null);
+        setProjects((prev) => prev.filter((project) => String(project._id) !== String(deletedId)));
+        navigate('/dashboard');
+    };
 
     return (
         <Layout
@@ -174,6 +185,7 @@ export const Project = () => {
                         setEditingProject(activeProject);
                         setIsProjectModalOpen(true);
                     }}
+                    onOpenMembers={() => setIsMembersModalOpen(true)}
                 />
             )}
 
@@ -196,6 +208,14 @@ export const Project = () => {
                 }}
                 onProjectCreated={handleProjectCreated}
                 editingProject={editingProject}
+                onProjectUpdated={handleProjectUpdated}
+                onProjectDeleted={handleProjectDeleted}
+            />
+
+            <MembersModal
+                isOpen={isMembersModalOpen}
+                onClose={() => setIsMembersModalOpen(false)}
+                project={activeProject}
                 onProjectUpdated={handleProjectUpdated}
             />
         </Layout>

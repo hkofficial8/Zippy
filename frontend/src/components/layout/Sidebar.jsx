@@ -3,8 +3,6 @@ import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
     RiDashboardLine,
-    RiTeamLine,
-    RiSettings3Line,
     RiFolder3Line,
     RiAddLine,
     RiArrowDownSLine,
@@ -26,8 +24,6 @@ export const Sidebar = ({
 
     const navItems = [
         { icon: <RiDashboardLine size={17} />, label: 'Dashboard', active: onDashboard, path: '/dashboard' },
-        { icon: <RiTeamLine size={17} />, label: 'Teams' },
-        { icon: <RiSettings3Line size={17} />, label: 'Settings' },
     ];
 
     return (

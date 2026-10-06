@@ -1,11 +1,13 @@
 // src/components/layout/Topbar.jsx
 import { useState, useRef, useEffect } from 'react';
-import { RiSearchLine, RiBellLine, RiLogoutBoxLine } from 'react-icons/ri';
+import { RiSearchLine, RiLogoutBoxLine, RiLockPasswordLine } from 'react-icons/ri';
 import { useAuth } from '../../context/AuthContext.jsx';
+import { ChangePasswordModal } from '../modals/ChangePasswordModal.jsx';
 
 export const Topbar = ({ searchQuery, onSearchChange }) => {
     const { user, logout } = useAuth();
     const [profileOpen, setProfileOpen] = useState(false);
+    const [passwordOpen, setPasswordOpen] = useState(false);
     const dropRef = useRef(null);
 
     // Close dropdown on outside click
@@ -39,10 +41,6 @@ export const Topbar = ({ searchQuery, onSearchChange }) => {
 
             {/* User Actions */}
             <div className="flex items-center gap-3 ml-4">
-                <button className="w-8 h-8 rounded-md hover:bg-slate-200/60 flex items-center justify-center text-slate-500 transition-colors">
-                    <RiBellLine size={18} />
-                </button>
-
                 {/* Profile avatar with dropdown */}
                 <div className="relative" ref={dropRef}>
                     <button
@@ -53,12 +51,21 @@ export const Topbar = ({ searchQuery, onSearchChange }) => {
                     </button>
 
                     {profileOpen && (
-                        <div className="absolute right-0 top-10 w-44 bg-white border border-slate-200 rounded-md z-50 overflow-hidden">
+                        <div className="absolute right-0 top-10 w-52 bg-white border border-slate-200 rounded-md z-50 overflow-hidden">
                             <div className="px-3 py-2.5 border-b border-slate-100">
                                 <p className="text-xs font-semibold text-slate-700 truncate">{user?.name || 'User'}</p>
                                 <p className="text-[11px] text-slate-400 truncate">{user?.email || ''}</p>
                             </div>
                             <button
+                                type="button"
+                                onClick={() => { setProfileOpen(false); setPasswordOpen(true); }}
+                                className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors"
+                            >
+                                <RiLockPasswordLine size={14} />
+                                Change password
+                            </button>
+                            <button
+                                type="button"
                                 onClick={() => { setProfileOpen(false); logout(); }}
                                 className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-500 hover:bg-red-50 transition-colors"
                             >
@@ -69,6 +76,7 @@ export const Topbar = ({ searchQuery, onSearchChange }) => {
                     )}
                 </div>
             </div>
+            <ChangePasswordModal isOpen={passwordOpen} onClose={() => setPasswordOpen(false)} />
         </header>
     );
 };

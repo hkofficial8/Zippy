@@ -5,8 +5,47 @@ import { useDraggable } from '@dnd-kit/react';
 /* ---------- Reusable custom dropdown ---------- */
 const Dropdown = ({ value, options, onChange, triggerClass }) => {
     const [open, setOpen] = useState(false);
+    const [menuPos, setMenuPos] = useState(null);
     const ref = useRef(null);
+    const buttonRef = useRef(null);
+    const menuRef = useRef(null);
     const current = options.find((o) => o.value === value) || options[0];
+
+    // Purpose: keep every status option on screen, above or below the pill.
+    // Data source: the button and menu sizes from the viewport, after the menu has rendered.
+    // Downstream: the menu is position:fixed, so the column scroll box cannot clip it.
+    const placeMenu = () => {
+        const button = buttonRef.current;
+        const menu = menuRef.current;
+        if (!button || !menu) return;
+
+        const rect = button.getBoundingClientRect();
+        const menuHeight = menu.offsetHeight;
+        const menuWidth = menu.offsetWidth;
+        const gap = 4;
+        const spaceBelow = window.innerHeight - rect.bottom;
+        const spaceAbove = rect.top;
+        const openUp = spaceBelow < menuHeight + gap && spaceAbove > spaceBelow;
+
+        let top = openUp ? rect.top - gap - menuHeight : rect.bottom + gap;
+        top = Math.max(8, Math.min(top, window.innerHeight - menuHeight - 8));
+
+        const left = Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8));
+        setMenuPos({ top, left });
+    };
+
+    useEffect(() => {
+        if (!open) return undefined;
+
+        placeMenu();
+        const onMove = () => placeMenu();
+        window.addEventListener('resize', onMove);
+        window.addEventListener('scroll', onMove, true);
+        return () => {
+            window.removeEventListener('resize', onMove);
+            window.removeEventListener('scroll', onMove, true);
+        };
+    }, [open]);
 
     useEffect(() => {
         const handler = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
@@ -17,7 +56,11 @@ const Dropdown = ({ value, options, onChange, triggerClass }) => {
     return (
         <div className="relative" ref={ref}>
             <button
-                onClick={() => setOpen(!open)}
+                ref={buttonRef}
+                onClick={() => {
+                    setMenuPos(null);
+                    setOpen((isOpen) => !isOpen);
+                }}
                 className={`flex items-center gap-1 cursor-pointer select-none ${triggerClass}`}
             >
                 {current.label}
@@ -25,8 +68,15 @@ const Dropdown = ({ value, options, onChange, triggerClass }) => {
             </button>
 
             {open && (
-                <div className="absolute right-0 bottom-6 z-50 bg-white border border-slate-200 rounded-lg overflow-hidden min-w-[120px]"
-                    style={{ boxShadow: '0 4px 16px rgba(0,0,0,0.10)' }}
+                <div
+                    ref={menuRef}
+                    className="fixed z-50 bg-white border border-slate-200 rounded-lg overflow-hidden min-w-[120px]"
+                    style={{
+                        boxShadow: '0 4px 16px rgba(0,0,0,0.10)',
+                        top: menuPos ? menuPos.top : 0,
+                        left: menuPos ? menuPos.left : 0,
+                        visibility: menuPos ? 'visible' : 'hidden',
+                    }}
                 >
                     {options.map((opt) => (
                         <button
@@ -175,14 +225,14 @@ export const TaskCard = ({ task, onStatusChange, onDelete, onEdit, isOverlay = f
                     e.stopPropagation();
                     setMenuOpen((open) => !open);
                 }}
-                className="text-slate-400 hover:text-slate-700 transition-all"
+                className="inline-flex items-center justify-center w-8 h-8 -mr-1.5 -mt-1 rounded-md text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
                 title="Task options"
             >
-                <RiMoreLine size={15} />
+                <RiMoreLine size={18} />
             </button>
             {menuOpen && (
                 <div
-                    className="absolute right-0 top-6 z-50 bg-white border border-slate-200 rounded-lg overflow-hidden min-w-[112px]"
+                    className="absolute right-0 top-full mt-1 z-50 bg-white border border-slate-200 rounded-lg overflow-hidden min-w-[112px]"
                     style={{ boxShadow: '0 4px 16px rgba(0,0,0,0.10)' }}
                 >
                     <button

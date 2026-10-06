@@ -1,45 +1,42 @@
+import mongoose from 'mongoose';
 import Project from '../models/Project.js';
 import Task from '../models/Task.js';
-import { resolveMemberIds } from '../utils/projectAccess.js';
+import User from '../models/User.js';
 
-// Purpose: create a project owned by the logged-in user, with optional extra members.
-// Data source: req.body name, description, and memberIds. Owner id comes from the JWT.
+// Purpose: send the project with member names, not raw user ids.
+// Data source: the project document just saved.
+// Downstream: the sidebar, board header, and members modal replace that project in state.
+const sendPopulatedProject = async (project, res, status = 200) => {
+    await project.populate('members.user', 'name email');
+    res.status(status).json(project);
+};
+
+// Purpose: create a project whose only member is the logged-in user, as owner.
+// Data source: req.body name and description. The user id comes from the JWT.
 // Downstream: the sidebar appends the populated project and opens its board.
 export const createProject = async (req, res) => {
     try {
-        const { name, description, memberIds } = req.body;
-
-        const resolved = await resolveMemberIds(memberIds, req.user._id);
-        if (resolved.error) {
-            return res.status(resolved.error.status).json({ message: resolved.error.message });
-        }
+        const { name, description } = req.body;
 
         const project = await Project.create({
             name,
             description,
-            owner: req.user._id,
-            members: resolved.memberIds
+            members: [{ user: req.user._id, role: 'owner' }]
         });
 
-        await project.populate('owner', 'name email');
-        await project.populate('members', 'name email');
-
-        res.status(201).json(project);
+        await sendPopulatedProject(project, res, 201);
     } catch (error) {
         res.status(500).json({ message: 'Server error', error: error.message });
     }
 };
 
-// Purpose: list projects the logged-in user owns or belongs to.
-// Data source: Project collection, filtered by owner or members.
-// Downstream: sidebar project list, and the board header uses owner to show Members.
+// Purpose: list projects the logged-in user belongs to, as owner or member.
+// Data source: Project collection, filtered by members.user.
+// Downstream: sidebar project list. The board reads members[].role to show owner actions.
 export const getProjects = async (req, res) => {
     try {
-        const projects = await Project.find({
-            $or: [{ owner: req.user._id }, { members: req.user._id }]
-        })
-            .populate('owner', 'name email')
-            .populate('members', 'name email');
+        const projects = await Project.find({ 'members.user': req.user._id })
+            .populate('members.user', 'name email');
 
         res.json(projects);
     } catch (error) {
@@ -47,84 +44,12 @@ export const getProjects = async (req, res) => {
     }
 };
 
-// Purpose: swap the member list and clear tasks assigned to anyone who was removed.
-// Data source: memberIds from the request, and the project document already loaded.
-// Downstream: project.save, then Task.updateMany for the removed ids.
-const applyMemberList = async (project, memberIds) => {
-    const resolved = await resolveMemberIds(memberIds, project.owner);
-    if (resolved.error) {
-        return resolved;
-    }
-
-    const nextIds = resolved.memberIds;
-    const removedIds = [];
-    for (const memberId of project.members) {
-        const id = String(memberId);
-        if (!nextIds.includes(id)) {
-            removedIds.push(memberId);
-        }
-    }
-
-    project.members = nextIds;
-    await project.save();
-
-    if (removedIds.length > 0) {
-        await Task.updateMany(
-            { project: project._id, assignee: { $in: removedIds } },
-            { $set: { assignee: null } }
-        );
-    }
-
-    return { project };
-};
-
-// Purpose: send the project with owner and member names, not raw ids.
-// Data source: the project document just saved.
-// Downstream: Project.jsx replaces that project in the sidebar and board header.
-const sendPopulatedProject = async (project, res) => {
-    await project.populate('owner', 'name email');
-    await project.populate('members', 'name email');
-    res.json(project);
-};
-
-// Purpose: replace a project's member list. Only the owner may do this.
-// Data source: memberIds on the body, project id from the URL, owner from the document.
-// Downstream: unassigns tasks for anyone removed, then the board stores the populated project.
-export const updateProjectMembers = async (req, res) => {
-    try {
-        const project = await Project.findById(req.params.id);
-        if (!project) {
-            return res.status(404).json({ message: 'Project not found' });
-        }
-
-        if (String(project.owner) !== String(req.user._id)) {
-            return res.status(403).json({ message: 'Only the project owner can change members' });
-        }
-
-        const applied = await applyMemberList(project, req.body.memberIds);
-        if (applied.error) {
-            return res.status(applied.error.status).json({ message: applied.error.message });
-        }
-
-        await sendPopulatedProject(project, res);
-    } catch (error) {
-        res.status(500).json({ message: 'Server error', error: error.message });
-    }
-};
-
-// Purpose: let the owner change the project title, description, and members after create.
-// Data source: name, description, and memberIds on the body. Project id is the URL.
-// Downstream: the board title and the assignee dropdown use the populated project.
+// Purpose: let the owner change the project title and description.
+// Data source: name and description on the body. The project was loaded by requireRole.
+// Downstream: the board title uses the populated project. Members are not changed here.
 export const updateProject = async (req, res) => {
     try {
-        const project = await Project.findById(req.params.id);
-        if (!project) {
-            return res.status(404).json({ message: 'Project not found' });
-        }
-
-        if (String(project.owner) !== String(req.user._id)) {
-            return res.status(403).json({ message: 'Only the project owner can edit this project' });
-        }
+        const project = req.project;
 
         if (req.body.name !== undefined) {
             const name = String(req.body.name).trim();
@@ -138,15 +63,145 @@ export const updateProject = async (req, res) => {
             project.description = req.body.description;
         }
 
-        if (req.body.memberIds !== undefined) {
-            const applied = await applyMemberList(project, req.body.memberIds);
-            if (applied.error) {
-                return res.status(applied.error.status).json({ message: applied.error.message });
-            }
-        } else {
-            await project.save();
+        await project.save();
+        await sendPopulatedProject(project, res);
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+// Purpose: delete one project and every task on it.
+// Data source: the project loaded by requireRole. Tasks are matched by that project id.
+// Downstream: the sidebar drops the project and the client leaves the board.
+export const deleteProject = async (req, res) => {
+    try {
+        const project = req.project;
+        await Task.deleteMany({ project: project._id });
+        await project.deleteOne();
+        res.json({ message: 'Project deleted' });
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+// Purpose: add an existing user to the project as a member, looked up by email.
+// Data source: email on the body, users collection, and the project loaded by requireRole.
+// Downstream: the members modal replaces the project. No invite is sent.
+export const addProjectMember = async (req, res) => {
+    try {
+        const project = req.project;
+        const email = String(req.body.email || '').trim();
+        if (!email) {
+            return res.status(400).json({ message: 'Email is required' });
         }
 
+        const escaped = email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const user = await User.findOne({
+            email: { $regex: new RegExp(`^${escaped}$`, 'i') }
+        });
+        if (!user) {
+            return res.status(400).json({ message: 'No user with that email' });
+        }
+
+        const userId = String(user._id);
+        for (const member of project.members) {
+            if (String(member.user) === userId) {
+                return res.status(400).json({ message: 'That user is already on this project' });
+            }
+        }
+
+        project.members.push({ user: user._id, role: 'member' });
+        await project.save();
+        await sendPopulatedProject(project, res);
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+// Purpose: remove one non-owner from the project and unassign their tasks on it.
+// Data source: userId from the URL, the project loaded by requireRole, Task collection.
+// Downstream: the members modal and the board drop that person from assignees.
+export const removeProjectMember = async (req, res) => {
+    try {
+        const project = req.project;
+        const targetId = String(req.params.userId || '');
+        if (!mongoose.Types.ObjectId.isValid(targetId)) {
+            return res.status(404).json({ message: 'Member not found' });
+        }
+
+        let found = null;
+        for (const member of project.members) {
+            if (String(member.user) === targetId) {
+                found = member;
+                break;
+            }
+        }
+
+        if (!found) {
+            return res.status(404).json({ message: 'Member not found' });
+        }
+
+        if (found.role === 'owner') {
+            return res.status(400).json({ message: 'The owner cannot be removed' });
+        }
+
+        project.members.pull(found._id);
+        await project.save();
+
+        await Task.updateMany(
+            { project: project._id, assignee: targetId },
+            { $set: { assignee: null } }
+        );
+
+        await sendPopulatedProject(project, res);
+    } catch (error) {
+        res.status(500).json({ message: 'Server error', error: error.message });
+    }
+};
+
+// Purpose: transfer ownership to another member. The previous owner becomes a member.
+// Data source: userId from the URL, role on the body, project loaded by requireRole.
+// Downstream: the members modal updates who sees Add, Remove, and Make owner.
+export const updateMemberRole = async (req, res) => {
+    try {
+        const project = req.project;
+        const targetId = String(req.params.userId || '');
+        const role = req.body.role;
+
+        if (role !== 'owner' && role !== 'member') {
+            return res.status(400).json({ message: 'Role must be owner or member' });
+        }
+
+        if (!mongoose.Types.ObjectId.isValid(targetId)) {
+            return res.status(404).json({ message: 'Member not found' });
+        }
+
+        let found = null;
+        for (const member of project.members) {
+            if (String(member.user) === targetId) {
+                found = member;
+                break;
+            }
+        }
+
+        if (!found) {
+            return res.status(404).json({ message: 'Member not found' });
+        }
+
+        if (role === 'member' && found.role === 'owner') {
+            return res.status(400).json({ message: 'Transfer ownership to another member instead' });
+        }
+
+        if (role === 'owner' && found.role !== 'owner') {
+            for (const member of project.members) {
+                if (member.role === 'owner') {
+                    member.role = 'member';
+                }
+            }
+            found.role = 'owner';
+        }
+
+        await project.save();
         await sendPopulatedProject(project, res);
     } catch (error) {
         res.status(500).json({ message: 'Server error', error: error.message });
