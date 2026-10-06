@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Layout } from '../components/layout/Layout.jsx';
 import { Board } from '../components/Kanban/Board.jsx';
 import { LoadError } from '../components/Kanban/BoardSkeleton.jsx';
-import { TaskModal } from '../components/modals/TaskModal.jsx';
+import { TaskModal } from '../components/modals/Taskmodal.jsx';
 import { ProjectModal } from '../components/modals/ProjectModal.jsx';
 import { MembersModal } from '../components/modals/MembersModal.jsx';
 import { fetchWithAuth } from '../services/api.js';

@@ -1,4 +1,11 @@
-const API_URL = 'http://localhost:5000/api/auth';
+// Purpose: prefix for the auth routes. Same origin as fetchWithAuth, then /api/auth.
+// Data source: VITE_API_URL from frontend/.env locally, or the Vercel env in a production build.
+// Downstream: register, login, changePassword, logout, forgotPassword, and resetPassword.
+const API_ORIGIN = import.meta.env.VITE_API_URL;
+if (!API_ORIGIN) {
+    console.error("VITE_API_URL is not set");
+}
+const API_URL = `${API_ORIGIN}/api/auth`;
 
 // Purpose: read the JSON body and throw the server's message when the status is not ok.
 // Data source: the fetch Response from an auth route.

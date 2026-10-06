@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Local API origin. .env.example stays committed; do not use a .env* pattern.
+.env
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

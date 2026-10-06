@@ -1,8 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 
-// Same host as fetchWithAuth. REST lives under /api; the socket listens on the server root.
-const SOCKET_URL = 'http://localhost:5000';
+// Purpose: Socket.IO origin. Same host as fetchWithAuth, with no /api suffix.
+// Data source: VITE_API_URL from frontend/.env locally, or the Vercel env in a production build.
+// Downstream: io() opens the socket; the server listens on the root, not under /api.
+const SOCKET_URL = import.meta.env.VITE_API_URL;
+if (!SOCKET_URL) {
+    console.error("VITE_API_URL is not set");
+}
 
 // Purpose: keep this board in one project's Socket.IO room and forward the three task events.
 // Data source: JWT from localStorage (`token`). Events come from the room `project:<projectId>`.

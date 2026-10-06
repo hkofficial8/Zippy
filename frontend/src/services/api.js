@@ -1,4 +1,11 @@
-const API_BASE_URL = "http://localhost:5000/api";
+// Purpose: REST prefix for fetchWithAuth. Origin has no trailing slash and no /api.
+// Data source: VITE_API_URL from frontend/.env locally, or the Vercel env in a production build.
+// Downstream: fetch() below appends endpoint, which already starts with /.
+const API_ORIGIN = import.meta.env.VITE_API_URL;
+if (!API_ORIGIN) {
+    console.error("VITE_API_URL is not set");
+}
+const API_BASE_URL = `${API_ORIGIN}/api`;
 
 export const fetchWithAuth = async (endpoint, options = {}) => {
     const token = localStorage.getItem("token");
