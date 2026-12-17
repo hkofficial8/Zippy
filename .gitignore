@@ -10,3 +10,8 @@ yarn-debug.log*
 yarn-error.log*
 .DS_Store
 Thumbs.db
+
+# Local notes and editor config. Stay on this machine.
+DEV_LOG.md
+.cursor/
+frontend/ui/
