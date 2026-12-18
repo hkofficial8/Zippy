@@ -1,90 +1,127 @@
-# Mini Jira
+# Zippy
 
-A full-stack task management application inspired by Jira, designed to help teams organize projects and track tasks efficiently using a Kanban-style board.
+A full-stack Kanban project and task management web app inspired by Jira. Teams can create projects, manage members, assign tasks, drag cards across status columns, and see board updates live across open browsers.
 
-## 🚀 Tech Stack
+**Live App:** [zippy.reik1.me](https://zippy.reik1.me) — use the **Try Demo** button on the login screen to explore with preloaded projects and tasks without creating an account.
 
-### Frontend
-- **Framework:** React 19 with Vite
-- **Styling:** Tailwind CSS
-- **State Management:** React Context API (`AuthContext`)
-- **Icons:** `react-icons`
-- **Architecture:** Component-based architecture featuring layouts, Kanban board columns, modals (Project/Task creation), and dedicated pages (Dashboard, Login, Register).
+---
 
-### Backend (API)
-- **Runtime:** Node.js
-- **Framework:** Express.js
-- **Architecture:** RESTful API with modular routes, controllers, and middleware.
+## Features
 
-### Database
-- **Database:** MongoDB
-- **ODM:** Mongoose
-- **Models:** 
-  - `User`: Stores user details and securely hashed passwords.
-  - `Project`: Manages project information and ownership.
-  - `Task`: Tracks task status (todo, in-progress, done), priority (low, medium, high), assignment, and due dates.
+- **Authentication & Demo Mode:** Register, log in, log out, change password, reset a forgotten password via email, or launch a one-click demo workspace that resets to clean sample data.
+- **Projects & Roles:** Create, edit, color-code, and delete projects. Each project tracks `owner` and `member` roles — owners manage project details and team members, while any project member can create and update tasks.
+- **Kanban Board:** View and move tasks across **Todo**, **In Progress**, and **Done** columns with drag-and-drop (`@dnd-kit/react`), priorities (`low`, `medium`, `high`), due dates, and assignees.
+- **Real-Time Board Sync:** Task creates, edits, moves, and deletes broadcast to other connected members viewing the same project via Socket.IO project rooms.
+- **Assigned Tasks Dashboard & Filters:** Home dashboard showing all tasks assigned to the logged-in user across projects, plus search, priority, and assignee filtering.
+- **Responsive UX:** Column loading skeletons, retry controls on failed requests, toast notifications, and a brief undo window before deleting a task.
 
-## 🔐 Authentication & Security
-- **JWT (JSON Web Tokens):** Used for secure, stateless authentication and session management.
-- **Password Hashing:** `bcryptjs` is used to encrypt user passwords before saving them to the database.
-- **Protected Routes:** Custom `protect` middleware ensures only authenticated users can access projects and tasks.
+---
 
-## 🛣️ API Routes
+## Tech Stack
 
-### Auth Routes (`/api/auth`)
-- `POST /register`: Register a new user.
-- `POST /login`: Authenticate a user and return a JWT.
+- **Frontend:** React 19, Vite, React Router, Tailwind CSS, `@dnd-kit/react`, Socket.IO Client, `react-hot-toast`
+- **Backend:** Node.js, Express, MongoDB (Mongoose), Socket.IO, JWT (`jsonwebtoken`), `bcryptjs`, `express-rate-limit`, Resend
+- **Hosting:** Vercel (frontend), Render (backend), MongoDB Atlas (database)
 
-### User Routes (`/api/users`)
-- `GET /`: List registered users (`name`, `email` only) for the member picker (Protected).
+---
 
-### Project Routes (`/api/projects`)
-- `POST /`: Create a new project. Optional `memberIds`. The owner is always a member (Protected).
-- `GET /`: Retrieve projects the logged-in user owns or belongs to, with `owner` and `members` populated (Protected).
-- `PUT /:id/members`: Replace the member list. Owner only. Removing someone unassigns their tasks on that project (Protected).
+## Project Structure
 
-### Task Routes (`/api/tasks`)
-- `POST /`: Create a task. Caller must be a project member. `assignee` must be a member or `null` (Protected).
-- `GET /assigned/me`: Tasks assigned to the logged-in user, across projects (Protected). Registered before `/:projectId`.
-- `GET /:projectId`: Tasks for one project. Caller must be a member (Protected).
-- `PUT /:id`: Update title, description, status, priority, due date, or assignee. Caller must be a member (Protected).
-- `DELETE /:id`: Delete a task. Caller must be a member (Protected).
+```text
+.
+├── backend/
+│   ├── controllers/   # Request handlers for auth, projects, tasks, and users
+│   ├── middleware/    # JWT auth verification and project role checks
+│   ├── models/        # Mongoose schemas (User, Project, Task)
+│   ├── routes/        # Express API route definitions
+│   ├── utils/         # Membership helpers, email sender, demo data reset
+│   └── server.js      # Express app, Socket.IO server, and MongoDB connection
+└── frontend/
+    └── src/
+        ├── components/ # Kanban board, layout (sidebar/topbar), and modals
+        ├── context/    # AuthContext for session state
+        ├── hooks/      # useProjectSocket for live project updates
+        ├── pages/      # Login, Register, Password Reset, Dashboard, Project
+        └── services/   # Fetch wrapper and API service helpers
+```
 
-## 💡 Key Features
-- **User Authentication:** Secure signup, login, and logout functionality.
-- **Project Management:** Create and view projects.
-- **Kanban Board:** Organize tasks visually by status (Todo, In-progress, Done).
-- **Task Management:** Create, update, and manage task priorities and assignees. Any project member can edit a task. Assignee is who the work is for.
-- **Members:** The owner picks registered users when creating a project and can add or remove them later.
-- **My tasks:** The dashboard lists tasks assigned to the logged-in user and links to that project's board.
-- **Responsive UI:** Board columns fill the screen and scroll inside the column. Extra cards do not stretch the page.
+---
 
-## Run on another PC
-`node_modules` is not in git. After clone, install packages locally and add your own env file.
+## Data Models
 
-1. `git clone https://github.com/hkofficial8/Jira.git`
-2. Copy `backend/.env.example` to `backend/.env` and set `MONGO_URI` (and `JWT_SECRET`).
-3. Install from the repo root, then each app:
-   - `npm install`
-   - `npm install --prefix backend`
-   - `npm install --prefix frontend`
-4. From the repo root: `npm run dev`
+- **User:** `name`, `email`, hashed `password`, `tokenVersion` (for invalidating old tokens on logout or password change), password reset token fields, and `isDemo` flag.
+- **Project:** `name`, `description`, sidebar `color`, and `members` array storing `{ user, role }` (`owner` or `member`).
+- **Task:** `title`, `description`, `status` (`todo`, `in-progress`, `done`), `priority` (`low`, `medium`, `high`), `project`, `assignee`, and `dueDate`.
 
-* **[2026-09-19 17:20] Added/Fixed:** Tickets can be dragged between Kanban columns to update status, with a drag overlay and no persisted card order yet.
+---
 
-* **[2026-09-19 23:58] Added/Fixed:** Board data loads behind a column skeleton with retry on failure, create actions show pending toasts, and ticket delete uses a 4-second undo window before the API call.
+## API Overview
 
-* **[2026-09-20 01:46] Added/Fixed:** Creating a ticket now appears on the current board immediately, and switching or creating a project no longer shows tickets from the previous project.
+Protected routes expect an `Authorization: Bearer <token>` header.
 
-* **[2026-09-20] Added/Fixed:** Small frontend UI fixes for the sidebar project header, active-project state, Inter type, and search bar.
+### Auth (`/api/auth`)
 
-## Changelog
+| Method | Endpoint | Access | Purpose |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/register` | Public | Register a new user and return a JWT |
+| `POST` | `/api/auth/login` | Public | Log in with email and password and return a JWT |
+| `POST` | `/api/auth/demo` | Public | Reset sample data and log into the shared demo account |
+| `POST` | `/api/auth/logout` | Protected | Invalidate the user's active tokens |
+| `POST` | `/api/auth/change-password` | Protected | Update the logged-in user's password |
+| `POST` | `/api/auth/forgot-password` | Public | Send a time-limited password reset email |
+| `POST` | `/api/auth/reset-password/:token` | Public | Set a new password using a valid reset token |
 
-### 2026-09-28 — Members, assignee, and my tasks
-- **Added**: Member picker on create, an owner-only Members dialog, an assignee select on the task modal, the assignee name on the card, and a dashboard list of tasks assigned to the logged-in user.
-- **Changed**: Task create, list, update, and delete now require project membership. Updates only write the allowed fields. Removing a member clears their assignments on that project.
-- **Fixed**: `GET /tasks/assigned/me` is registered before `GET /tasks/:projectId`, so "assigned" is not treated as a project id.
+### Projects (`/api/projects`)
 
-### 2026-09-28 — Scrollable board columns
-- **Changed**: Each column stays inside the screen and scrolls its own cards. The scrollbar track is hidden. A taller screen shows more cards before scrolling.
-- **Fixed**: Board imports now use the `Kanban` folder name, so Vite does not keep serving a stale lowercase copy of the same files.
+| Method | Endpoint | Access | Purpose |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/projects` | Protected | List projects the logged-in user belongs to |
+| `POST` | `/api/projects` | Protected | Create a project with the creator as `owner` |
+| `PUT` | `/api/projects/:id` | Owner | Update project name, description, or color |
+| `DELETE` | `/api/projects/:id` | Owner | Delete a project and its tasks |
+| `POST` | `/api/projects/:id/members` | Owner | Add an existing user to the project by email |
+| `PATCH` | `/api/projects/:id/members/:userId` | Owner | Update a member's role (`owner` / `member`) |
+| `DELETE` | `/api/projects/:id/members/:userId` | Owner | Remove a member and unassign their tasks on that project |
+
+### Tasks (`/api/tasks`)
+
+| Method | Endpoint | Access | Purpose |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/tasks/assigned/me` | Protected | List tasks assigned to the logged-in user across all projects |
+| `GET` | `/api/tasks/:projectId` | Member | List tasks for a project (supports optional `status`, `priority`, and `assignee` query params) |
+| `POST` | `/api/tasks` | Member | Create a task on a project |
+| `PUT` | `/api/tasks/:id` | Member | Update task details, assignee, or status |
+| `DELETE` | `/api/tasks/:id` | Member | Delete a task |
+
+### Users (`/api/users`)
+
+| Method | Endpoint | Access | Purpose |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/users` | Protected | List registered users (`name` and `email`) for member assignment |
+
+---
+
+## Running Locally
+
+1. **Clone the repository**
+   ```bash
+   git clone https://github.com/hkofficial8/Zippy.git
+   cd Zippy
+   ```
+
+2. **Configure environment variables**
+   - Copy `backend/.env.example` to `backend/.env` and set your local MongoDB connection string, JWT secret, `CLIENT_URL`, and optional Resend settings for password reset emails.
+   - Copy `frontend/.env.example` to `frontend/.env` and set `VITE_API_URL` (defaults to `http://localhost:5000`).
+
+3. **Install dependencies**
+   ```bash
+   npm install
+   npm install --prefix backend
+   npm install --prefix frontend
+   ```
+
+4. **Start both servers**
+   ```bash
+   npm run dev
+   ```
+   The frontend runs on `http://localhost:5173` and the backend API runs on `http://localhost:5000`.
